@@ -1,6 +1,6 @@
 // ============================================================
 // POS.JS — Punto de Venta de IMPRESSION Corporativo
-// Versión: 3.0 — PIN corregido + Mensajes motivacionales
+// Versión: 3.1 — Control de stock en el ticket y botón COBRAR corregido
 // ============================================================
 
 // --- Configuración de Firebase ---
@@ -148,7 +148,7 @@ async function loginPin(e) {
     } finally {
         isLoginInProgress = false;
         if (loginBtn) {
-            loginBtn.innerHTML = '<i data-lucide="arrow-right" class="w-6 h-6"></i>';
+            loginBtn.innerHTML = '<span class="mr-2">Ingresar</span><i data-lucide="arrow-right" class="w-5 h-5 pointer-events-none"></i>';
             if (typeof lucide !== 'undefined') lucide.createIcons();
         }
     }
@@ -332,7 +332,25 @@ function renderGrid(items) {
 // ============================================================
 // 4. CARRITO
 // ============================================================
+// Existencias que aún se pueden agregar. Infinity si el artículo no controla stock.
+function stockDisponible(invItem) {
+    if (!invItem || invItem.stock === null || invItem.stock === undefined) return Infinity;
+    return Number(invItem.stock) || 0;
+}
+
+function buscarEnInventario(ref) {
+    return allInventory.find(i => i.id === ref.id && i.collection === ref.collection);
+}
+
+function moverStockVisible(ref, delta) {
+    const invItem = buscarEnInventario(ref);
+    if (stockDisponible(invItem) === Infinity) return;
+    invItem.stock = Number(invItem.stock) + delta;
+    filterAndRenderGrid();
+}
+
 function addToCart(item) {
+    if (stockDisponible(buscarEnInventario(item)) <= 0) return;
     const existing = cart.find(c => c.id === item.id && c.collection === item.collection);
     if (existing) {
         existing.qty++;
@@ -346,10 +364,7 @@ function addToCart(item) {
         });
     }
     // Reflejo visual inmediato del stock
-    const invItem = allInventory.find(i => i.id === item.id && i.collection === item.collection);
-    if (invItem && invItem.stock !== null && invItem.stock !== undefined) {
-        invItem.stock = Math.max(0, invItem.stock - 1);
-    }
+    moverStockVisible(item, -1);
     renderCartUI();
 }
 
@@ -357,12 +372,11 @@ function updateCartQty(index, delta) {
     if (!cart[index]) return;
     const cartItem = cart[index];
 
-    if (delta < 0) {
-        const invItem = allInventory.find(i => i.id === cartItem.id && i.collection === cartItem.collection);
-        if (invItem && invItem.stock !== null && invItem.stock !== undefined) {
-            invItem.stock += 1;
-        }
+    if (delta > 0 && stockDisponible(buscarEnInventario(cartItem)) < delta) {
+        alert(`No hay más existencias de "${cartItem.nombre}".`);
+        return;
     }
+    moverStockVisible(cartItem, -delta);
 
     cart[index].qty += delta;
     if (cart[index].qty <= 0) cart.splice(index, 1);
@@ -540,15 +554,16 @@ async function processCheckout() {
         getEl('modal-receipt').classList.remove('hidden');
 
         cart = [];
-        renderCartUI();
     } catch (error) {
         console.error("Error al procesar venta:", error);
         alert("Error al cobrar: " + error.message);
-        const btnCheckout = getEl('btn-checkout');
+    } finally {
+        // Restaurar el botón también cuando la venta sale bien
         if (btnCheckout) {
             btnCheckout.innerHTML = '<i data-lucide="banknote" class="w-6 h-6"></i> COBRAR';
             if (typeof lucide !== 'undefined') lucide.createIcons();
         }
+        renderCartUI();
         updateCheckoutState();
     }
 }
@@ -567,7 +582,7 @@ function printReceipt() {
     if (!ticketDiv) return;
 
     getEl('print-date').innerText = lastSale.fecha.toLocaleString('es-CO');
-    getEl('print-cashier').innerText = `Cajero: ${escapeHTML(lastSale.vendedor)}`;
+    getEl('print-cashier').innerText = `Cajero: ${lastSale.vendedor}`;
     getEl('print-total').innerText = `TOTAL: $${fmt(lastSale.total)}`;
 
     let itemsHTML = '';

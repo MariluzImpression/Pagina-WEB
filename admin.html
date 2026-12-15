@@ -12,19 +12,22 @@
 
     <script src="https://cdn.tailwindcss.com"></script>
     <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@300;400;600;800&family=Inter:wght@300;400;500&display=swap" rel="stylesheet">
-    <script src="https://unpkg.com/lucide@latest"></script>
+    <script src="https://unpkg.com/lucide@1.92.0/dist/umd/lucide.min.js"></script>
     
     <!-- Librerías de Firebase COMPAT -->
     <script defer src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
     <script defer src="https://www.gstatic.com/firebasejs/10.8.0/firebase-auth-compat.js"></script>
     <script defer src="https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore-compat.js"></script>
-    <script defer src="https://www.gstatic.com/firebasejs/10.8.0/firebase-storage-compat.js"></script>
 
     <style>
         body { background-color: #050505; color: #ffffff; font-family: 'Inter', sans-serif; }
         .font-heading { font-family: 'Montserrat', sans-serif; }
         .glass { background: rgba(25, 25, 25, 0.4); backdrop-filter: blur(12px); border: 1px solid rgba(255, 255, 255, 0.05); }
         .tab-btn.active { border-bottom: 2px solid #FF007F; color: white; }
+        /* Formularios largos: en pantallas bajas se desplazan y el botón Guardar queda accesible */
+        [id^="modal-"] > div { max-height: 90vh; overflow-y: auto; }
+        /* En celulares y tabletas no existe "pasar el mouse": mostrar siempre editar y eliminar */
+        @media (hover: none) { .group .opacity-0 { opacity: 1 !important; } }
     </style>
 </head>
 <body class="antialiased selection:bg-pink-500 selection:text-white h-screen flex flex-col">
@@ -33,7 +36,7 @@
     <div id="login-screen" class="flex-1 flex items-center justify-center p-6 transition-opacity duration-300">
         <div class="glass p-8 rounded-2xl w-full max-w-md shadow-2xl border border-gray-800">
             <div class="text-center mb-8">
-                <img src="logo.png" alt="Logo" class="h-12 mx-auto mb-4" onerror="this.src=''; this.alt='IMPRESSION'">
+                <img src="logo.png" alt="Logo" class="h-12 mx-auto mb-4" onerror="this.onerror=null; this.alt='IMPRESSION'">
                 <h2 class="text-2xl font-heading font-bold">Acceso Administrativo</h2>
                 <p class="text-gray-400 text-sm">Ingresa tus credenciales para continuar</p>
             </div>
@@ -60,7 +63,7 @@
         <!-- Header -->
         <header class="glass border-b border-gray-800 p-4 flex justify-between items-center sticky top-0 z-50">
             <div class="flex items-center gap-4">
-                <img src="logo.png" alt="Logo" class="h-8" onerror="this.src=''; this.alt='IMPRESSION'">
+                <img src="logo.png" alt="Logo" class="h-8" onerror="this.onerror=null; this.alt='IMPRESSION'">
                 <h1 class="text-xl font-heading font-bold hidden md:block">Panel de Administración</h1>
             </div>
             <div class="flex items-center gap-4">
@@ -172,18 +175,19 @@
                 <div class="flex justify-between items-center mb-6">
                     <h2 class="text-2xl font-bold font-heading">Historial de Ventas (POS)</h2>
                 </div>
-                <div class="bg-gray-900 border border-gray-800 rounded-xl overflow-hidden">
+                <div class="bg-gray-900 border border-gray-800 rounded-xl overflow-x-auto">
                     <table class="w-full text-left text-sm text-gray-400">
                         <thead class="bg-gray-800 text-xs uppercase font-bold text-gray-300">
                             <tr>
                                 <th class="px-6 py-3">Fecha</th>
                                 <th class="px-6 py-3">Vendedor</th>
                                 <th class="px-6 py-3">Artículos</th>
+                                <th class="px-6 py-3">Pago</th>
                                 <th class="px-6 py-3">Total</th>
                             </tr>
                         </thead>
                         <tbody id="ventas-list" class="divide-y divide-gray-800">
-                            <tr><td colspan="4" class="text-center py-10 text-gray-500">Cargando ventas...</td></tr>
+                            <tr><td colspan="5" class="text-center py-10 text-gray-500">Cargando ventas...</td></tr>
                         </tbody>
                     </table>
                 </div>
@@ -236,7 +240,7 @@
 
                 <div id="tv-duracion-container">
                     <label class="text-xs text-gray-400 mb-1 block">Duración en pantalla (Segundos)</label>
-                    <input type="number" id="tv-duracion" value="10" placeholder="Ej: 15" class="w-full bg-gray-800 border border-gray-700 rounded-lg px-4 py-2 text-white">
+                    <input type="number" id="tv-duracion" value="10" min="3" placeholder="Ej: 15" class="w-full bg-gray-800 border border-gray-700 rounded-lg px-4 py-2 text-white">
                     <p class="text-[10px] text-gray-500 mt-1">Aplica solo para imágenes. Los videos se reproducen completos.</p>
                 </div>
                 
@@ -569,7 +573,7 @@
                 </div>
                 <div>
                     <label class="text-xs text-gray-400 mb-1 block">PIN de Acceso (4 a 6 dígitos)</label>
-                    <input type="password" id="pos-user-pin" placeholder="1234" class="w-full bg-gray-800 border border-gray-700 rounded-lg px-4 py-2 text-white" required minlength="4" maxlength="6">
+                    <input type="password" inputmode="numeric" pattern="[0-9]{4,6}" title="Entre 4 y 6 números" autocomplete="new-password" id="pos-user-pin" placeholder="1234" class="w-full bg-gray-800 border border-gray-700 rounded-lg px-4 py-2 text-white" required minlength="4" maxlength="6">
                 </div>
                 <div class="flex justify-end gap-3 mt-4">
                     <button type="button" class="px-4 py-2 bg-gray-800 hover:bg-gray-700 rounded-lg font-bold transition-colors text-sm" onclick="closeModal('pos-usuario')">Cancelar</button>
@@ -589,25 +593,39 @@
                 document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
                 document.querySelectorAll('.tab-content').forEach(c => c.classList.add('hidden'));
                 
-                e.target.classList.add('active');
-                document.getElementById(e.target.dataset.tab).classList.remove('hidden');
+                // currentTarget: el clic puede caer sobre el ícono y no sobre el botón
+                e.currentTarget.classList.add('active');
+                document.getElementById(e.currentTarget.dataset.tab).classList.remove('hidden');
             });
         });
 
         // Lógica para abrir y cerrar modales
-        window.openModal = (type) => {
+        const TITULOS_MODAL = {
+            'producto': ['Agregar Producto', 'Editar Producto'],
+            'promocion': ['Agregar Promoción', 'Editar Promoción'],
+            'servicio': ['Agregar Servicio', 'Editar Servicio'],
+            'galeria': ['Subir Foto a la Galería', 'Subir Foto a la Galería'],
+            'catalogo': ['Añadir al Catálogo', 'Editar Artículo'],
+            'pos-usuario': ['Crear Usuario POS', 'Editar Usuario POS'],
+            'tv': ['Enviar a Pantalla TV', 'Enviar a Pantalla TV']
+        };
+
+        // Siempre parte de un formulario limpio. Al editar, quien llama rellena los campos después.
+        window.openModal = (type, editando = false) => {
+            const form = document.getElementById(`form-${type}`);
+            form.reset();
+            // reset() no limpia los campos ocultos: sin esto, "Agregar" sobrescribía el último registro editado
+            form.querySelectorAll('input[type="hidden"]').forEach(input => { input.value = ''; });
+
+            // Al editar, no volver a publicar en redes salvo que se elija expresamente
+            const soloPagina = form.querySelector(`input[name="dest-${type}"][value="pagina"]`);
+            if (editando && soloPagina) soloPagina.checked = true;
+
+            // Sincronizar los campos que dependen del tipo de medio (imagen o video)
+            if (type === 'tv') document.getElementById('tv-tipo').dispatchEvent(new Event('change'));
+
+            document.getElementById(`modal-${type}-title`).innerText = TITULOS_MODAL[type][editando ? 1 : 0];
             document.getElementById(`modal-${type}`).classList.remove('hidden');
-            document.getElementById(`form-${type}`).reset();
-            
-            let hiddenId = `${type}-id`;
-            if (type === 'producto') hiddenId = 'prod-id';
-            if (type === 'promocion') hiddenId = 'promo-id';
-            if (type === 'catalogo') hiddenId = 'cat-id';
-            
-            const idInput = document.getElementById(hiddenId);
-            if (idInput) idInput.value = '';
-            
-            document.getElementById(`modal-${type}-title`).innerText = `Agregar ${type.charAt(0).toUpperCase() + type.slice(1)}`;
         };
         
         window.closeModal = (type) => {
@@ -616,6 +634,6 @@
     </script>
 
     <!-- Conexión con Firebase y Lógica del Panel -->
-    <script defer src="admin.js?v=2.0"></script>
+    <script defer src="admin.js?v=2.1"></script>
 </body>
 </html>

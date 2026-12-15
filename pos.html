@@ -9,7 +9,7 @@
 
     <script src="https://cdn.tailwindcss.com"></script>
     <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;700;800&family=Inter:wght@300;400;500;700&display=swap" rel="stylesheet">
-    <script src="https://unpkg.com/lucide@latest"></script>
+    <script src="https://unpkg.com/lucide@1.92.0/dist/umd/lucide.min.js"></script>
 
     <!-- Firebase COMPAT (carga síncrona, antes de pos.js) -->
     <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
@@ -85,7 +85,7 @@
         <div id="pin-panel" class="bg-[#0a0a0a] border border-gray-900 rounded-2xl p-6">
             <form id="login-form-pin" class="flex flex-col gap-4">
                 <div>
-                    <input id="pin-display" type="password" placeholder="••••••" class="w-full bg-[#0f172a] border border-[#1e293b] rounded-xl px-4 py-6 text-center text-3xl tracking-[0.5em] focus:outline-none focus:border-cyan-500 text-white shadow-inner transition-colors" aria-label="PIN ingresado" required autofocus autocomplete="off">
+                    <input id="pin-display" type="password" inputmode="numeric" maxlength="6" placeholder="••••••" class="w-full bg-[#0f172a] border border-[#1e293b] rounded-xl px-4 py-6 text-center text-3xl tracking-[0.5em] focus:outline-none focus:border-cyan-500 text-white shadow-inner transition-colors" aria-label="PIN ingresado" required autofocus autocomplete="off">
                 </div>
                 <!-- Error -->
                 <div id="login-error" class="hidden text-red-400 text-sm text-center font-semibold bg-red-900/20 px-3 py-2 rounded-lg"></div>
@@ -285,6 +285,6 @@
     </div>
 </div>
 
-<script src="pos.js"></script>
+<script src="pos.js?v=3.1"></script>
 </body>
 </html>

@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>IMPRESSION | Plotter, Impresiones y Multiservicios en Saravena</title>
+    <title>Catálogo de productos | IMPRESSION Saravena</title>
     <meta name="description" content="Especialistas en impresión plotter, gigantografía, papelería comercial y diseño gráfico en Saravena, Arauca. Calidad superior al mejor precio.">
     <meta name="keywords" content="impresión, plotter, Saravena, Arauca, gigantografía, papelería, diseño gráfico, marketing, pendones, avisos, tarjetas, vinilos">
     <meta name="author" content="Corporativo Impression">
@@ -12,11 +12,11 @@
     <meta property="og:title" content="IMPRESSION | Plotter, Impresiones y Multiservicios">
     <meta property="og:description" content="Transformamos tus ideas en impresiones de alta calidad. Descubre nuestro portafolio de servicios en Saravena.">
     <meta property="og:image" content="https://impressioncolombia.com/logo.png">
-    <meta property="og:url" content="https://impressioncolombia.com/">
+    <meta property="og:url" content="https://impressioncolombia.com/catalogo.html">
     <meta property="og:type" content="website">
 
     <!-- Indicador para buscadores de cuál es la URL principal -->
-    <link rel="canonical" href="https://impressioncolombia.com/">
+    <link rel="canonical" href="https://impressioncolombia.com/catalogo.html">
     
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -45,6 +45,7 @@
                             pink: '#FF007F',
                             purple: '#8A2BE2',
                             blue: '#00BFFF',
+                            green: '#00FF7F',
                             dark: '#0a0a0a',
                             darker: '#050505'
                         }
@@ -144,7 +145,9 @@
             justify-content: center;
             align-items: center;
             transition: opacity 0.6s ease-out;
+            animation: ocultarPreloader 0.6s 6s forwards; /* Si un script externo falla, la página igual se muestra */
         }
+        @keyframes ocultarPreloader { to { opacity: 0; visibility: hidden; } }
         .loader-bar {
             width: 0;
             height: 4px;
@@ -222,72 +225,6 @@
 
     </style>
 
-    <!-- TEMA SELECCIÓN COLOMBIA (Eliminar este bloque cuando termine el mundial para volver al diseño original) -->
-    <style id="tema-colombia">
-        /* Borde superior fijo con la bandera */
-        body::before {
-            content: '';
-            position: fixed;
-            top: 0;
-            left: 0;
-            right: 0;
-            height: 4px;
-            background: linear-gradient(to right, #FCD116 0%, #FCD116 50%, #003893 50%, #003893 75%, #CE1126 75%, #CE1126 100%);
-            z-index: 9999;
-        }
-
-        /* Etiqueta flotante muy sutil en la esquina */
-        body::after {
-            content: '⚽ ¡Apoyando a la Selección! 🇨🇴';
-            position: fixed;
-            bottom: 20px;
-            left: 20px;
-            background: rgba(0, 0, 0, 0.8);
-            border: 1px solid rgba(252, 209, 22, 0.3);
-            backdrop-filter: blur(10px);
-            padding: 8px 16px;
-            border-radius: 20px;
-            font-size: 12px;
-            font-weight: bold;
-            color: white;
-            z-index: 9998;
-            box-shadow: 0 0 15px rgba(252, 209, 22, 0.2);
-            pointer-events: none;
-            font-family: 'Montserrat', sans-serif;
-            animation: pulse-col 2.5s infinite;
-        }
-
-        @keyframes pulse-col {
-            0% { box-shadow: 0 0 0 0 rgba(252, 209, 22, 0.3); }
-            70% { box-shadow: 0 0 0 10px rgba(252, 209, 22, 0); }
-            100% { box-shadow: 0 0 0 0 rgba(252, 209, 22, 0); }
-        }
-
-        /* Títulos principales (IMPRESSION) tricolor */
-        .text-gradient {
-            background: linear-gradient(to right, #FCD116, #003893, #CE1126) !important;
-            -webkit-background-clip: text !important;
-            -webkit-text-fill-color: transparent !important;
-            background-clip: text !important;
-        }
-
-        /* Animación láser de la impresora tricolor */
-        .printer-laser {
-            background: linear-gradient(to right, transparent, #FCD116, #003893, #CE1126, transparent) !important;
-            box-shadow: 0 0 15px rgba(252, 209, 22, 0.6), 0 0 30px rgba(0, 56, 147, 0.4) !important;
-        }
-
-        /* Barra de carga tricolor */
-        .loader-bar {
-            background: linear-gradient(to right, #FCD116 0%, #FCD116 50%, #003893 50%, #003893 75%, #CE1126 75%, #CE1126 100%) !important;
-        }
-
-        /* Selección de texto */
-        ::selection {
-            background-color: #FCD116 !important;
-            color: #003893 !important;
-        }
-    </style>
 </head>
 <body class="antialiased selection:bg-brand-pink selection:text-white">
 
@@ -323,7 +260,7 @@
             <div class="glass rounded-2xl px-6 py-3 flex justify-between items-center relative">
                 
                 <!-- Logo Area -->
-                <a href="#" class="flex items-center gap-2">
+                <a href="index.html" class="flex items-center gap-2">
                     <img src="logo.png" alt="IMPRESSION Logo" class="h-12 md:h-14 w-auto object-contain">
                 </a>
 
@@ -334,7 +271,7 @@
                     <a href="index.html#productos" class="hover:text-white transition-colors">Productos</a>
                     <a href="index.html#contacto" class="hover:text-white transition-colors">Contacto</a>
 
-                    <button id="cart-toggle" class="relative hover:text-brand-yellow transition-colors group">
+                    <button id="cart-toggle" aria-label="Abrir carrito" class="relative hover:text-brand-yellow transition-colors group">
                         <i data-lucide="shopping-cart" class="w-6 h-6"></i>
                         <span id="cart-count" class="absolute -top-2 -right-2 bg-brand-pink text-white text-[10px] font-bold w-4 h-4 rounded-full flex items-center justify-center opacity-0 transition-opacity">0</span>
                     </button>
@@ -346,7 +283,7 @@
 
                 <!-- Mobile Menu Button -->
                 <div class="md:hidden flex items-center gap-4 text-white">
-                    <button id="mobile-cart-toggle" class="relative">
+                    <button id="mobile-cart-toggle" aria-label="Abrir carrito" class="relative">
                         <i data-lucide="shopping-cart" class="w-6 h-6"></i>
                         <span id="mobile-cart-count" class="absolute -top-2 -right-2 bg-brand-pink text-white text-[10px] font-bold w-4 h-4 rounded-full flex items-center justify-center opacity-0 transition-opacity">0</span>
                     </button>
@@ -360,7 +297,7 @@
 
     <!-- Mobile Menu Drawer -->
     <div id="mobile-menu" class="fixed inset-0 bg-brand-darker/95 backdrop-blur-xl z-[70] cart-modal md:hidden flex flex-col justify-center items-center gap-8 text-2xl font-heading font-bold">
-        <button id="close-mobile-menu" class="absolute top-6 right-6 text-gray-400 hover:text-white">
+        <button id="close-mobile-menu" aria-label="Cerrar menú" class="absolute top-6 right-6 text-gray-400 hover:text-white">
             <i data-lucide="x" class="w-8 h-8"></i>
         </button>
         <a href="index.html#servicios" class="mobile-link text-white hover:text-brand-pink transition-colors">Servicios</a>
@@ -375,7 +312,7 @@
             <h3 class="text-xl font-heading font-bold flex items-center gap-2">
                 <i data-lucide="shopping-cart" class="w-5 h-5 text-brand-yellow"></i> Tu Carrito
             </h3>
-            <button id="close-cart" class="text-gray-400 hover:text-white transition-colors">
+            <button id="close-cart" aria-label="Cerrar carrito" class="text-gray-400 hover:text-white transition-colors">
                 <i data-lucide="x" class="w-6 h-6"></i>
             </button>
         </div>
@@ -404,7 +341,7 @@
     <!-- Product Detail Modal -->
     <div id="product-modal" class="fixed inset-0 bg-black/90 backdrop-blur-md z-[100] hidden flex items-center justify-center p-4 opacity-0 transition-opacity duration-300">
         <div class="bg-gray-900 border border-gray-800 rounded-3xl w-full max-w-4xl max-h-[90vh] overflow-y-auto flex flex-col md:flex-row relative">
-            <button onclick="window.closeProductModal()" class="absolute top-4 right-4 z-10 w-10 h-10 bg-black/50 hover:bg-red-500 text-white rounded-full flex items-center justify-center transition-colors">
+            <button onclick="window.closeProductModal()" aria-label="Cerrar" class="absolute top-4 right-4 z-10 w-10 h-10 bg-black/50 hover:bg-red-500 text-white rounded-full flex items-center justify-center transition-colors">
                 <i data-lucide="x" class="w-5 h-5"></i>
             </button>
             <div class="md:w-1/2 bg-black flex items-center justify-center aspect-square md:aspect-auto">
@@ -424,15 +361,7 @@
         </div>
     </div>
 
-    
-
-    
-
-    
-
-    
-
-    <section id="catalogo" class="py-24 relative z-10 bg-brand-darker">
+    <section id="catalogo" class="pt-36 pb-24 relative z-10 bg-brand-darker">
         <div class="container mx-auto px-6 lg:px-12">
             <div class="text-center mb-16 reveal">
                 <span class="text-brand-green font-bold tracking-wider uppercase text-sm mb-2 flex items-center justify-center gap-2">
@@ -484,21 +413,21 @@
                 </div>
                 
                 <div class="md:w-1/2 w-full">
-                    <form class="flex flex-col gap-4">
+                    <form id="form-contacto" class="flex flex-col gap-4">
                         <div class="grid grid-cols-2 gap-4">
-                            <input type="text" placeholder="Nombre" class="w-full bg-gray-900 border border-gray-700 rounded-xl px-4 py-3 focus:outline-none focus:border-brand-pink transition-colors text-white">
-                            <input type="email" placeholder="Correo Electrónico" class="w-full bg-gray-900 border border-gray-700 rounded-xl px-4 py-3 focus:outline-none focus:border-brand-pink transition-colors text-white">
+                            <input type="text" name="nombre" required autocomplete="name" aria-label="Nombre" placeholder="Nombre" class="w-full bg-gray-900 border border-gray-700 rounded-xl px-4 py-3 focus:outline-none focus:border-brand-pink transition-colors text-white">
+                            <input type="email" name="correo" autocomplete="email" aria-label="Correo electrónico" placeholder="Correo Electrónico" class="w-full bg-gray-900 border border-gray-700 rounded-xl px-4 py-3 focus:outline-none focus:border-brand-pink transition-colors text-white">
                         </div>
-                        <select class="w-full bg-gray-900 border border-gray-700 rounded-xl px-4 py-3 focus:outline-none focus:border-brand-pink transition-colors text-gray-400 appearance-none">
+                        <select name="servicio" aria-label="Servicio que necesitas" class="w-full bg-gray-900 border border-gray-700 rounded-xl px-4 py-3 focus:outline-none focus:border-brand-pink transition-colors text-gray-400 appearance-none">
                             <option value="">¿Qué servicio necesitas?</option>
                             <option value="plotter">Impresión Plotter</option>
                             <option value="digital">Impresión Digital</option>
                             <option value="marketing">Marketing & Diseño</option>
                             <option value="otro">Otro</option>
                         </select>
-                        <textarea placeholder="Cuéntanos sobre tu proyecto..." rows="4" class="w-full bg-gray-900 border border-gray-700 rounded-xl px-4 py-3 focus:outline-none focus:border-brand-pink transition-colors text-white resize-none"></textarea>
-                        <button type="button" class="w-full bg-gradient-hover text-white font-bold py-4 rounded-xl mt-2 shadow-lg hover:shadow-xl transition-all">
-                            Enviar Mensaje
+                        <textarea name="mensaje" required aria-label="Mensaje" placeholder="Cuéntanos sobre tu proyecto..." rows="4" class="w-full bg-gray-900 border border-gray-700 rounded-xl px-4 py-3 focus:outline-none focus:border-brand-pink transition-colors text-white resize-none"></textarea>
+                        <button type="submit" class="w-full bg-gradient-hover text-white font-bold py-4 rounded-xl mt-2 shadow-lg hover:shadow-xl transition-all">
+                            Enviar por WhatsApp
                         </button>
                     </form>
                 </div>
@@ -535,593 +464,10 @@
     </footer>
 
     <!-- Scripts movidos al final para optimizar la carga -->
-    <script src="https://unpkg.com/lucide@latest"></script>
+    <script src="https://unpkg.com/lucide@1.92.0/dist/umd/lucide.min.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore-compat.js"></script>
 
-    <script>
-        // Initialize Icons
-        lucide.createIcons();
-
-        // Preloader Logic
-        window.addEventListener('load', () => {
-            setTimeout(() => {
-                const preloader = document.getElementById('preloader');
-                if (preloader) {
-                    preloader.style.opacity = '0';
-                    setTimeout(() => {
-                        preloader.style.display = 'none';
-                        reveal();
-                    }, 600);
-                }
-            }, 1500);
-        });
-
-        // Navbar Scroll Effect
-        const navbar = document.getElementById('navbar');
-        window.addEventListener('scroll', () => {
-            if (!navbar) return;
-            const glass = navbar.querySelector('.glass');
-            if (!glass) return;
-            
-            if (window.scrollY > 50) {
-                navbar.classList.add('py-2');
-                navbar.classList.remove('py-4');
-                glass.classList.add('bg-black/80', 'shadow-lg');
-                glass.classList.remove('bg-gray-900/40');
-            } else {
-                navbar.classList.add('py-4');
-                navbar.classList.remove('py-2');
-                glass.classList.remove('bg-black/80', 'shadow-lg');
-                glass.classList.add('bg-gray-900/40');
-            }
-        });
-
-        // Lógica del Menú Móvil
-        const mobileMenuToggle = document.getElementById('mobile-menu-toggle');
-        const closeMobileMenu = document.getElementById('close-mobile-menu');
-        const mobileMenu = document.getElementById('mobile-menu');
-        const mobileLinks = document.querySelectorAll('.mobile-link');
-
-        if (mobileMenuToggle && mobileMenu && closeMobileMenu) {
-            mobileMenuToggle.addEventListener('click', () => {
-                mobileMenu.classList.add('open');
-            });
-            closeMobileMenu.addEventListener('click', () => {
-                mobileMenu.classList.remove('open');
-            });
-            mobileLinks.forEach(link => {
-                link.addEventListener('click', () => {
-                    mobileMenu.classList.remove('open');
-                });
-            });
-        }
-
-        // Scroll Reveal Animation Observer
-        function reveal() {
-            var reveals = document.querySelectorAll(".reveal");
-            for (var i = 0; i < reveals.length; i++) {
-                var windowHeight = window.innerHeight;
-                var elementTop = reveals[i].getBoundingClientRect().top;
-                var elementVisible = 100;
-
-                if (elementTop < windowHeight - elementVisible) {
-                    reveals[i].classList.add("active");
-                }
-            }
-        }
-        window.addEventListener("scroll", reveal);
-        
-        // Smooth scroll for anchor links
-        document.querySelectorAll('a[href^="#"]').forEach(anchor => {
-            anchor.addEventListener('click', function (e) {
-                const targetId = this.getAttribute('href');
-                if (targetId === '#') {
-                    e.preventDefault();
-                    window.scrollTo({ top: 0, behavior: 'smooth' });
-                    return;
-                }
-                const targetElement = document.querySelector(targetId);
-                if (targetElement) {
-                    e.preventDefault();
-                    targetElement.scrollIntoView({ behavior: 'smooth' });
-                }
-            });
-        });
-
-        // --- Shopping Cart Logic ---
-        
-        // Asignamos el carrito y las funciones directamente a "window" 
-        // para asegurar que estén disponibles globalmente y evitar conflictos.
-        window.cart = [];
-        const cartSidebar = document.getElementById('cart-sidebar');
-        const cartOverlay = document.getElementById('cart-overlay');
-        const checkoutBtn = document.getElementById('checkout-btn');
-        const cartToggleBtn = document.getElementById('cart-toggle');
-        const mobileCartToggle = document.getElementById('mobile-cart-toggle');
-        const closeCartBtn = document.getElementById('close-cart');
-
-        window.toggleCart = function() {
-            if (!cartSidebar || !cartOverlay) return;
-            const isOpen = cartSidebar.classList.contains('open');
-            if (isOpen) {
-                cartSidebar.classList.remove('open');
-                cartOverlay.style.opacity = '0';
-                setTimeout(() => cartOverlay.classList.add('hidden'), 300);
-            } else {
-                cartOverlay.classList.remove('hidden');
-                setTimeout(() => {
-                    cartOverlay.style.opacity = '1';
-                    cartSidebar.classList.add('open');
-                }, 10);
-            }
-        };
-
-        if (cartToggleBtn) cartToggleBtn.addEventListener('click', window.toggleCart);
-        if (mobileCartToggle) mobileCartToggle.addEventListener('click', window.toggleCart);
-        if (closeCartBtn) closeCartBtn.addEventListener('click', window.toggleCart);
-        if (cartOverlay) cartOverlay.addEventListener('click', window.toggleCart);
-
-        window.addToCart = function(name, price, imageRef) {
-            const existingItem = window.cart.find(item => item.name === name);
-            if (existingItem) {
-                existingItem.quantity += 1;
-            } else {
-                window.cart.push({ name, price, quantity: 1, imageRef });
-            }
-            window.updateCartUI();
-            
-            if(cartSidebar && !cartSidebar.classList.contains('open')) {
-                window.toggleCart();
-            }
-        };
-
-        window.removeFromCart = function(index) {
-            window.cart.splice(index, 1);
-            window.updateCartUI();
-        };
-
-        window.updateQuantity = function(index, delta) {
-            window.cart[index].quantity += delta;
-            if (window.cart[index].quantity <= 0) {
-                window.removeFromCart(index);
-            } else {
-                window.updateCartUI();
-            }
-        };
-
-        window.updateCartUI = function() {
-            const cartItemsContainer = document.getElementById('cart-items');
-            const cartTotalEl = document.getElementById('cart-total');
-            const badges = [document.getElementById('cart-count'), document.getElementById('mobile-cart-count')];
-            
-            if (!cartItemsContainer || !cartTotalEl) return;
-
-            // Limpiamos el contenedor
-            cartItemsContainer.innerHTML = '';
-            let total = 0;
-            let totalItems = 0;
-
-            if (window.cart.length === 0) {
-                // Reconstruimos el estado "vacío" dinámicamente
-                cartItemsContainer.innerHTML = `
-                    <div class="text-center text-gray-500 mt-10" id="empty-cart-msg">
-                        Tu carrito está vacío
-                    </div>
-                `;
-                if (checkoutBtn) {
-                    checkoutBtn.disabled = true;
-                    checkoutBtn.classList.add('opacity-50', 'cursor-not-allowed');
-                }
-                badges.forEach(b => { if(b) b.style.opacity = '0'; });
-            } else {
-                if (checkoutBtn) {
-                    checkoutBtn.disabled = false;
-                    checkoutBtn.classList.remove('opacity-50', 'cursor-not-allowed');
-                }
-                
-                window.cart.forEach((item, index) => {
-                    total += item.price * item.quantity;
-                    totalItems += item.quantity;
-                    
-                    const itemEl = document.createElement('div');
-                    itemEl.className = 'flex gap-4 p-3 bg-gray-900 rounded-xl border border-gray-800';
-                    itemEl.innerHTML = `
-                        <div class="w-16 h-16 bg-gray-800 rounded-lg flex items-center justify-center flex-shrink-0">
-                            <i data-lucide="package" class="w-8 h-8 text-gray-600"></i>
-                        </div>
-                        <div class="flex-1 flex flex-col justify-between">
-                            <div class="flex justify-between items-start">
-                                <h4 class="text-sm font-bold text-white line-clamp-1 pr-2">${item.name}</h4>
-                                <button onclick="window.removeFromCart(${index})" class="text-gray-500 hover:text-brand-pink transition-colors">
-                                    <i data-lucide="trash-2" class="w-4 h-4"></i>
-                                </button>
-                            </div>
-                            <div class="flex justify-between items-center mt-2">
-                                <span class="text-brand-yellow font-bold text-sm">$${item.price.toLocaleString('es-CO')}</span>
-                                <div class="flex items-center gap-2 bg-black rounded-lg p-1">
-                                    <button onclick="window.updateQuantity(${index}, -1)" class="w-6 h-6 flex items-center justify-center text-gray-400 hover:text-white rounded bg-gray-800 hover:bg-gray-700 transition-colors">-</button>
-                                    <span class="text-xs w-4 text-center">${item.quantity}</span>
-                                    <button onclick="window.updateQuantity(${index}, 1)" class="w-6 h-6 flex items-center justify-center text-gray-400 hover:text-white rounded bg-gray-800 hover:bg-gray-700 transition-colors">+</button>
-                                </div>
-                            </div>
-                        </div>
-                    `;
-                    cartItemsContainer.appendChild(itemEl);
-                });
-                
-                badges.forEach(b => {
-                    if(b) {
-                        b.style.opacity = '1';
-                        b.innerText = totalItems;
-                    }
-                });
-            }
-
-            cartTotalEl.innerText = total.toLocaleString('es-CO');
-            lucide.createIcons();
-        };
-
-        // WhatsApp Checkout
-        if (checkoutBtn) {
-            checkoutBtn.addEventListener('click', () => {
-                if (window.cart.length === 0) return;
-                
-                let message = "Hola IMPRESSION, deseo solicitar la aprobación del siguiente pedido:\n\n";
-                let total = 0;
-                
-                window.cart.forEach(item => {
-                    const itemTotal = item.price * item.quantity;
-                    total += itemTotal;
-                    message += `- ${item.quantity}x ${item.name} ($${item.price.toLocaleString('es-CO')} c/u) = $${itemTotal.toLocaleString('es-CO')}\n`;
-                });
-                
-                message += `\n*Valor Total: $${total.toLocaleString('es-CO')} COP*\n\nPor favor, confírmenme la disponibilidad y los medios de pago para proceder. ¡Gracias!`;
-                
-                const encodedMessage = encodeURIComponent(message);
-                const whatsappNumber = "573026093879"; 
-                const whatsappUrl = `https://wa.me/${whatsappNumber}?text=${encodedMessage}`;
-                
-                window.open(whatsappUrl, '_blank');
-            });
-        }
-
-        // Script para mes dinámico en Promociones
-        const monthNames = ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"];
-        const currentMonthName = monthNames[new Date().getMonth()];
-        const monthElement = document.getElementById('current-month');
-        if(monthElement) {
-            monthElement.textContent = currentMonthName;
-        }
-
-        // --- 3. LÓGICA DE CARGA DINÁMICA DESDE FIREBASE ---
-        const firebaseConfig = {
-            apiKey: "AIzaSyCpgNwZmq3rgC6ED9DZwWSRv9_DUxV3K-Y",
-            authDomain: "impression-web-82c33.firebaseapp.com",
-            projectId: "impression-web-82c33",
-            storageBucket: "impression-web-82c33.firebasestorage.app",
-            messagingSenderId: "622168477796",
-            appId: "1:622168477796:web:2945f0a90ce92bdd4ecf71"
-        };
-        firebase.initializeApp(firebaseConfig);
-        const db = firebase.firestore();
-
-        // Botón de admin configurado para ser siempre visible.
-        // Utilidad de seguridad para prevenir XSS
-        function escapeHTML(str) {
-            if (!str) return '';
-            return str.toString().replace(/[&<>'"]/g, tag => ({
-                '&': '&amp;',
-                '<': '&lt;',
-                '>': '&gt;',
-                "'": '&#39;',
-                '"': '&quot;'
-            }[tag] || tag));
-        }
-
-        async function cargarDatosPublicos() {
-            // 1. Cargar Servicios
-            try {
-                const servContainer = document.getElementById('servicios-container');
-                if (servContainer) {
-                    const servSnap = await db.collection("servicios").get();
-                    if (!servSnap.empty) {
-                        let servHTML = '';
-                        let delay = 0;
-                        servSnap.forEach(doc => {
-                            const d = doc.data();
-                            let colorClass = "text-white";
-                            let bgClass = "border-gray-800";
-                            if(d.color === "brand-yellow") { colorClass = "text-brand-yellow"; bgClass = "group-hover:border-brand-yellow"; }
-                            if(d.color === "brand-pink") { colorClass = "text-brand-pink"; bgClass = "group-hover:border-brand-pink"; }
-                            if(d.color === "brand-blue") { colorClass = "text-brand-blue"; bgClass = "group-hover:border-brand-blue"; }
-                            if(d.color === "brand-orange") { colorClass = "text-brand-orange"; bgClass = "group-hover:border-brand-orange"; }
-                            if(d.color === "brand-purple") { colorClass = "text-brand-purple"; bgClass = "group-hover:border-brand-purple"; }
-
-                            servHTML += `
-                                <div class="glass p-8 rounded-2xl hover:-translate-y-2 transition-transform duration-300 group reveal delay-${delay}">
-                                    <div class="w-14 h-14 rounded-xl bg-brand-dark flex items-center justify-center border-2 mb-6 ${bgClass} transition-colors overflow-hidden">
-                                        ${d.tipo_media === 'video' ? `<video src="${escapeHTML(d.imagen)}" autoplay loop muted playsinline class="w-full h-full object-cover"></video>` : `<img src="${d.imagen ? escapeHTML(d.imagen) : ''}" onerror="this.src='https://placehold.co/200x200?text=Serv'" class="w-full h-full object-cover">`}
-                                    </div>
-                                    <h3 class="text-xl font-heading font-bold mb-3">${escapeHTML(d.titulo)}</h3>
-                                    <p class="text-gray-400 text-sm leading-relaxed mb-6">${escapeHTML(d.desc)}</p>
-                                    <a href="index.html#contacto" class="${colorClass} text-sm font-semibold flex items-center gap-2 hover:gap-3 transition-all">
-                                        Saber más <i data-lucide="arrow-right" class="w-4 h-4"></i>
-                                    </a>
-                                </div>
-                            `;
-                            delay += 100;
-                        });
-                        servContainer.innerHTML = servHTML;
-                    } else {
-                        servContainer.innerHTML = '<div class="col-span-full text-center py-10 text-gray-500">Pronto agregaremos nuevos servicios.</div>';
-                    }
-                }
-            } catch (error) {
-                console.error("Error loading servicios:", error);
-            }
-
-            // 2. Cargar Promociones
-            try {
-                const promoContainer = document.getElementById('promociones-container');
-                if (promoContainer) {
-                    const promoSnap = await db.collection("promociones").get();
-                    if (!promoSnap.empty) {
-                        let promoHTML = '';
-                        let isBlue = false;
-                        promoSnap.forEach(doc => {
-                            const p = doc.data();
-                            const themeColor = isBlue ? "brand-blue" : "brand-yellow";
-                            const themeHex = isBlue ? "0,191,255" : "255,240,0";
-                            
-                            promoHTML += `
-                                <div class="bg-gray-900/80 rounded-2xl p-6 border border-gray-800 hover:border-${themeColor} transition-all duration-300 relative group hover:shadow-[0_0_20px_rgba(${themeHex},0.15)]">
-                                    <div class="absolute top-4 right-4 bg-${themeColor} ${isBlue ? 'text-white' : 'text-black'} text-xs font-bold px-3 py-1 rounded-full ${!isBlue ? 'animate-pulse shadow-[0_0_10px_rgba(255,0,127,0.5)]' : ''}">${escapeHTML(p.descuento)}</div>
-                                    <div class="flex gap-4 mb-4 items-start">
-                                        <div class="w-16 h-16 rounded-xl bg-brand-dark flex flex-shrink-0 items-center justify-center border border-${themeColor}/30 overflow-hidden group-hover:scale-105 transition-transform">
-                                            ${p.tipo_media === 'video' ? `<video src="${escapeHTML(p.imagen)}" autoplay loop muted playsinline class="w-full h-full object-cover"></video>` : `<img src="${p.imagen ? escapeHTML(p.imagen) : ''}" onerror="this.src='https://placehold.co/100x100?text=Promo'" class="w-full h-full object-cover">`}
-                                        </div>
-                                        <div>
-                                            <h3 class="text-xl font-bold text-white mb-1 group-hover:text-${themeColor} transition-colors">${escapeHTML(p.nombre)}</h3>
-                                            <p class="text-xs text-gray-400 leading-relaxed">${escapeHTML(p.desc)}</p>
-                                        </div>
-                                    </div>
-                                    <div class="flex justify-between items-end mt-6 pt-4 border-t border-gray-800">
-                                        <div class="flex flex-col">
-                                            ${p.precio_old ? `<span class="text-[10px] text-gray-500 line-through">$${Number(p.precio_old).toLocaleString('es-CO')}</span>` : `<span class="text-[10px] text-gray-500 opacity-0">.</span>`}
-                                            <span class="text-2xl font-bold text-white">$${Number(p.precio).toLocaleString('es-CO')} <span class="text-xs font-normal text-gray-400">COP</span></span>
-                                        </div>
-                                        <button onclick="window.addToCart('${escapeHTML(p.nombre).replace(/'/g, "\\'")} (Promo)', ${Number(p.precio)}, 'tag')" class="px-5 py-2.5 rounded-xl bg-gray-800 hover:bg-${themeColor} text-white hover:text-black font-bold transition-colors flex items-center gap-2">
-                                            Añadir <i data-lucide="shopping-cart" class="w-4 h-4"></i>
-                                        </button>
-                                    </div>
-                                </div>
-                            `;
-                            isBlue = !isBlue;
-                        });
-                        promoContainer.innerHTML = promoHTML;
-                    } else {
-                        promoContainer.innerHTML = '<div class="col-span-full text-center py-10 text-gray-500">No hay promociones activas en este momento.</div>';
-                    }
-                }
-            } catch (error) {
-                console.error("Error loading promociones:", error);
-            }
-
-            // 3. Cargar Productos Destacados (Carrusel)
-            try {
-                const prodContainer = document.getElementById('productos-container');
-                if (prodContainer) {
-                    const prodSnap = await db.collection("productos").get();
-                    if (!prodSnap.empty) {
-                        let prodHTML = '';
-                        let delay = 100;
-                        const colors = ['brand-pink', 'brand-blue', 'brand-yellow', 'brand-orange'];
-                        let cIndex = 0;
-                        
-                        // Extraer los datos, invertir el array y tomar los primeros 10 (sin usar orderBy para evitar error de missing timestamp)
-                        let allProducts = [];
-                        prodSnap.forEach(doc => allProducts.push(doc.data()));
-                        allProducts.reverse();
-                        const limitedProducts = allProducts.slice(0, 10);
-                        
-                        limitedProducts.forEach(p => {
-                            const themeColor = colors[cIndex % colors.length];
-                            
-                            prodHTML += `
-                                <div class="glass rounded-2xl overflow-hidden group hover:-translate-y-2 transition-transform duration-300 reveal delay-${delay} border border-gray-800 hover:border-${themeColor}/50 w-[80vw] md:w-[350px] shrink-0 snap-center cursor-pointer" onclick="window.openProductModal('${escapeHTML(p.nombre).replace(/'/g, "\\'")}', '${escapeHTML(p.desc).replace(/'/g, "\\'")}', ${Number(p.precio)}, '${escapeHTML(p.categoria).replace(/'/g, "\\'")}', '${p.imagen ? escapeHTML(p.imagen) : ''}', '${p.tipo_media}')">
-                                    <div class="h-48 bg-gray-900 relative overflow-hidden">
-                                        <div class="absolute inset-0 bg-gray-800 flex items-center justify-center overflow-hidden">
-                                            ${p.tipo_media === 'video' ? `<video src="${escapeHTML(p.imagen)}" autoplay loop muted playsinline class="w-full h-full object-cover"></video>` : `<img src="${p.imagen ? escapeHTML(p.imagen) : ''}" onerror="this.src='https://placehold.co/400x300?text=Prod'" class="w-full h-full object-cover">`}
-                                        </div>
-                                        <div class="absolute inset-0 bg-gradient-to-t from-black/80 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300 flex items-end p-4">
-                                            <span class="text-xs ${themeColor === 'brand-yellow' ? 'text-black' : 'text-white'} bg-${themeColor}/80 px-2 py-1 rounded">${escapeHTML(p.categoria)}</span>
-                                        </div>
-                                    </div>
-                                    <div class="p-5">
-                                        <h3 class="text-lg font-bold mb-1 group-hover:text-${themeColor} transition-colors">${escapeHTML(p.nombre)}</h3>
-                                        <p class="text-gray-500 text-xs mb-4 line-clamp-2">${escapeHTML(p.desc)}</p>
-                                        <div class="flex justify-between items-end">
-                                            <div class="flex flex-col">
-                                                ${p.precio_old ? `<span class="text-[10px] text-gray-500 line-through">$${Number(p.precio_old).toLocaleString('es-CO')}</span>` : `<span class="text-[10px] text-gray-500 opacity-0">.</span>`}
-                                                <span class="text-xl font-bold text-white">$${Number(p.precio).toLocaleString('es-CO')} <span class="text-xs font-normal text-gray-400">COP</span></span>
-                                            </div>
-                                            <button onclick="event.stopPropagation(); window.addToCart('${escapeHTML(p.nombre).replace(/'/g, "\\'")}', ${Number(p.precio)}, 'package')" class="w-10 h-10 rounded-xl bg-gray-800 hover:bg-${themeColor} ${themeColor === 'brand-yellow' ? 'text-black hover:text-black' : 'text-white'} flex items-center justify-center transition-colors">
-                                                <i data-lucide="plus" class="w-5 h-5"></i>
-                                            </button>
-                                        </div>
-                                    </div>
-                                </div>
-                            `;
-                            delay += 100;
-                            cIndex++;
-                        });
-                        prodContainer.innerHTML = prodHTML;
-                    } else {
-                        prodContainer.innerHTML = '<div class="col-span-full text-center py-10 text-gray-500">No hay productos destacados.</div>';
-                    }
-                }
-            } catch (error) {
-                console.error("Error loading productos:", error);
-            }
-
-            // 3.5 Cargar Catálogo General
-            try {
-                const catContainer = document.getElementById('catalogo-container');
-                if (catContainer) {
-                    const catSnap = await db.collection("catalogo").get();
-                    if (!catSnap.empty) {
-                        let catHTML = '';
-                        let allCat = [];
-                        catSnap.forEach(doc => allCat.push(doc.data()));
-                        allCat.reverse();
-                        
-                        allCat.forEach(c => {
-                            catHTML += `
-                                <div class="bg-gray-900 border border-gray-800 rounded-xl overflow-hidden relative group cursor-pointer hover:border-brand-green/50 transition-colors" onclick="window.openProductModal('${escapeHTML(c.nombre).replace(/'/g, "\\'")}', '${escapeHTML(c.desc).replace(/'/g, "\\'")}', ${Number(c.precio)}, '${escapeHTML(c.categoria).replace(/'/g, "\\'")}', '${c.imagen ? escapeHTML(c.imagen) : ''}', '${c.tipo_media}')">
-                                    <div class="aspect-square relative overflow-hidden bg-gray-800">
-                                        ${c.tipo_media === 'video' ? `<video src="${escapeHTML(c.imagen)}" autoplay loop muted playsinline class="w-full h-full object-cover group-hover:scale-110 transition-transform duration-500"></video>` : (c.imagen ? `<img src="${c.imagen}" class="w-full h-full object-cover group-hover:scale-110 transition-transform duration-500">` : '<div class="w-full h-full flex items-center justify-center text-gray-500"><i data-lucide="image" class="w-10 h-10"></i></div>')}
-                                    </div>
-                                    <div class="p-4">
-                                        <span class="text-xs text-brand-green font-bold uppercase tracking-wider mb-1 block">${escapeHTML(c.categoria || 'Otros')}</span>
-                                        <h4 class="text-white font-bold truncate group-hover:text-brand-green transition-colors">${escapeHTML(c.nombre)}</h4>
-                                        <p class="text-brand-green font-bold mt-2 mb-4">$${c.precio ? Number(c.precio).toLocaleString('es-CO') : '0'}</p>
-                                        <button onclick="event.stopPropagation(); window.addToCart('${escapeHTML(c.nombre).replace(/'/g, "\\'")}', ${Number(c.precio)}, 'package')" class="w-full py-2 bg-gray-800 hover:bg-brand-green text-white font-bold rounded-lg transition-colors flex items-center justify-center gap-2">
-                                            Añadir <i data-lucide="shopping-cart" class="w-4 h-4"></i>
-                                        </button>
-                                    </div>
-                                </div>
-                            `;
-                        });
-                        catContainer.innerHTML = catHTML;
-                    } else {
-                        catContainer.innerHTML = '<div class="col-span-full text-center py-10 text-gray-500">Pronto agregaremos nuestro catálogo completo.</div>';
-                    }
-                }
-            } catch (error) {
-                console.error("Error loading catalogo:", error);
-            }
-
-            // 4. Cargar Galería de Trabajos
-            try {
-                const galeriaContainer = document.getElementById('galeria-marquee-container');
-                if (galeriaContainer) {
-                    const galSnap = await db.collection("galeria").get();
-                    if (!galSnap.empty) {
-                        galeriaContainer.innerHTML = '';
-                        let galeriaHTML = '';
-                        
-                        // Extraer a un array para invertirlo y mostrar los más recientes
-                        let allGal = [];
-                        galSnap.forEach(doc => allGal.push(doc.data()));
-                        allGal.reverse();
-                        
-                        allGal.forEach(data => {
-                            const tituloSeguro = escapeHTML(data.titulo);
-                            galeriaHTML += `
-                                <div class="w-64 md:w-80 h-48 md:h-64 rounded-2xl overflow-hidden relative group shrink-0 border border-gray-800 hover:border-brand-purple transition-all duration-500 hover:scale-[1.15] hover:z-20 cursor-pointer shadow-lg hover:shadow-[0_0_25px_rgba(138,43,226,0.4)]">
-                                    ${data.tipo_media === 'video' ? `<video src="${escapeHTML(data.imagen)}" autoplay loop muted playsinline class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"></video>` : `<img src="${escapeHTML(data.imagen)}" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" alt="${tituloSeguro}">`}
-                                    <div class="absolute inset-0 bg-gradient-to-t from-black/80 to-transparent opacity-0 group-hover:opacity-100 transition-opacity flex items-end p-4">
-                                        <p class="text-white font-bold text-sm truncate w-full">${tituloSeguro}</p>
-                                    </div>
-                                </div>
-                            `;
-                        });
-                        
-                        galeriaContainer.innerHTML = galeriaHTML + galeriaHTML + galeriaHTML + galeriaHTML;
-                    } else {
-                        galeriaContainer.innerHTML = '<div class="text-center py-10 text-gray-500 w-full min-w-[100vw] flex justify-center items-center">Pronto verás nuestros mejores trabajos aquí.</div>';
-                        galeriaContainer.classList.remove('animate-marquee');
-                    }
-                }
-            } catch (error) {
-                console.error("Error loading galeria:", error);
-            }
-
-            // Llamar a lucide al final
-            lucide.createIcons();
-        }
-
-        // --- Funciones del Modal y Carrusel ---
-        window.openProductModal = function(name, desc, price, category, mediaUrl, mediaType) {
-            const modal = document.getElementById('product-modal');
-            document.getElementById('modal-title').innerText = name;
-            document.getElementById('modal-desc').innerText = desc;
-            document.getElementById('modal-price').innerText = `$${price.toLocaleString('es-CO')} COP`;
-            document.getElementById('modal-category').innerText = category;
-            
-            const mediaContainer = document.getElementById('modal-media-container');
-            if (mediaUrl) {
-                if (mediaType === 'video') {
-                    mediaContainer.innerHTML = `<video src="${mediaUrl}" controls autoplay class="w-full h-full object-contain"></video>`;
-                } else {
-                    mediaContainer.innerHTML = `<img src="${mediaUrl}" class="w-full h-full object-contain">`;
-                }
-            } else {
-                mediaContainer.innerHTML = `<div class="w-full h-full flex items-center justify-center text-gray-500"><i data-lucide="image" class="w-20 h-20"></i></div>`;
-                lucide.createIcons();
-            }
-
-            // Actualizar el botón de añadir al carrito
-            const btn = document.getElementById('modal-add-cart-btn');
-            btn.onclick = () => {
-                window.addToCart(name, price, 'package');
-                window.closeProductModal();
-                window.toggleCart();
-            };
-
-            modal.classList.remove('hidden');
-            setTimeout(() => modal.classList.remove('opacity-0'), 10);
-        };
-
-        window.closeProductModal = function() {
-            const modal = document.getElementById('product-modal');
-            modal.classList.add('opacity-0');
-            setTimeout(() => {
-                modal.classList.add('hidden');
-                document.getElementById('modal-media-container').innerHTML = '';
-            }, 300);
-        };
-
-        // Lógica de navegación del carrusel
-        const prodContainerScroll = document.getElementById('productos-container');
-        const prevBtn = document.getElementById('prev-btn');
-        const nextBtn = document.getElementById('next-btn');
-
-        if (prevBtn && nextBtn && prodContainerScroll) {
-            prevBtn.addEventListener('click', () => {
-                prodContainerScroll.scrollBy({ left: -350, behavior: 'smooth' });
-            });
-            nextBtn.addEventListener('click', () => {
-                prodContainerScroll.scrollBy({ left: 350, behavior: 'smooth' });
-            });
-        }
-        
-        // Auto-scroll para el carrusel
-        if (prodContainerScroll) {
-            const autoScroll = () => {
-                const maxScroll = prodContainerScroll.scrollWidth - prodContainerScroll.clientWidth;
-                if (prodContainerScroll.scrollLeft >= maxScroll - 10) {
-                    // Volver al inicio si llegamos al final
-                    prodContainerScroll.scrollTo({ left: 0, behavior: 'smooth' });
-                } else {
-                    prodContainerScroll.scrollBy({ left: 350, behavior: 'smooth' });
-                }
-            };
-            
-            // Cada 4 segundos
-            let autoScrollTimer = setInterval(autoScroll, 4000);
-            
-            // Pausar al pasar el mouse o tocar para que el usuario pueda ver/clickear tranquilo
-            prodContainerScroll.addEventListener('mouseenter', () => clearInterval(autoScrollTimer));
-            prodContainerScroll.addEventListener('mouseleave', () => autoScrollTimer = setInterval(autoScroll, 4000));
-            prodContainerScroll.addEventListener('touchstart', () => clearInterval(autoScrollTimer), {passive: true});
-            prodContainerScroll.addEventListener('touchend', () => autoScrollTimer = setInterval(autoScroll, 4000), {passive: true});
-        }
-
-        // Llamar a la función al cargar la página
-        window.addEventListener('DOMContentLoaded', cargarDatosPublicos);
-
-    </script>
+    <script src="sitio.js?v=1.0"></script>
 </body>
 </html>

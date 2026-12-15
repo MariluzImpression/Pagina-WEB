@@ -1,1 +1,9 @@
 Pagina-WEB/
+
+# Nunca publicar: credenciales y copias de trabajo (este repositorio es la web pública)
+*RECOVERY*
+*.env
+*serviceAccount*.json
+*_backup.*
+admin_*.html
+admin_*.js

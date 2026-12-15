@@ -522,13 +522,12 @@
                 playlist = newPlaylist;
                 console.log("Playlist actualizada desde la nube:", playlist);
                 
-                // Precargar elementos en el DOM
+                // Reiniciar siempre: al reconstruir el DOM se pierde el video en curso y su evento
+                // "ended", y la pantalla quedaba en negro hasta el siguiente cambio de cartelera.
+                stopPlayback();
+                currentIndex = -1;
                 rebuildDOM();
-
-                if (!isPlaying) {
-                    currentIndex = -1;
-                    playNext();
-                }
+                playNext();
             }
         }, (error) => {
             console.error("Error al escuchar cartelera:", error);
@@ -545,7 +544,7 @@
                 if (item.tipo === 'video') {
                     el = document.createElement('video');
                     el.src = item.url;
-                    el.preload = 'auto'; // Obliga al navegador a descargar el video en segundo plano
+                    el.preload = 'none'; // playNext() precarga solo el siguiente: evita saturar la memoria del TV
                     el.muted = document.getElementById('bloque-navidad-tv') ? true : !audioEnabled;
                     if (document.getElementById('bloque-navidad-tv')) { el.defaultMuted = true; el.volume = 0; }
                     el.playsInline = true;
@@ -561,7 +560,8 @@
                     // Manejar errores de carga
                     el.addEventListener('error', () => {
                         console.error("Error cargando video:", item.url);
-                        if (currentIndex === index) playNext();
+                        el.dataset.fallo = '1';
+                        saltarFallido(el);
                     });
                 } else {
                     el = document.createElement('img');
@@ -569,7 +569,8 @@
                     
                     el.addEventListener('error', () => {
                         console.error("Error cargando imagen:", item.url);
-                        if (currentIndex === index) playNext();
+                        el.dataset.fallo = '1';
+                        saltarFallido(el);
                     });
                 }
 
@@ -581,6 +582,30 @@
                 }
                 container.appendChild(el);
             });
+        }
+
+        const esActual = (el) => isPlaying && el.isConnected && el.classList.contains('active');
+
+        // Pasa al siguiente una sola vez aunque el fallo se avise por varias vías, y con pausa
+        // para no girar sin descanso si todo el contenido está caído.
+        function saltarFallido(el) {
+            if (!esActual(el)) return;
+            clearInterval(vigilante);
+            clearTimeout(playTimeout);
+            playTimeout = setTimeout(() => { if (esActual(el)) playNext(); }, 1000);
+        }
+
+        // Si un video deja de avanzar 20 s (red caída, archivo dañado), continúa con el siguiente
+        let vigilante = null;
+        function vigilarVideo(video) {
+            clearInterval(vigilante);
+            let ultimo = -1, quieto = 0;
+            vigilante = setInterval(() => {
+                if (!esActual(video)) return clearInterval(vigilante);
+                quieto = video.currentTime === ultimo ? quieto + 5 : 0;
+                ultimo = video.currentTime;
+                if (quieto >= 20) saltarFallido(video);
+            }, 5000);
         }
 
         function playNext() {
@@ -622,24 +647,31 @@
             currentEl.classList.add('active');
             
             clearTimeout(playTimeout);
+            clearInterval(vigilante);
+            if (currentEl.dataset.fallo) return saltarFallido(currentEl);
+
+            // Adelantar la descarga del siguiente video
+            const siguiente = document.getElementById('media-' + (currentIndex + 1) % playlist.length);
+            if (siguiente && siguiente !== currentEl && siguiente.tagName === 'VIDEO') siguiente.preload = 'auto';
             progressBar.style.transition = 'none';
             progressBar.style.width = '0%';
 
             if (currentItem.tipo === 'video') {
-                const _navidadBgm = !!document.getElementById('bloque-navidad-tv');
-                if (_navidadBgm) { unmuteBtn.style.display = 'none'; currentEl.muted = true; currentEl.volume = 0; } else { const _navidadBgm = !!document.getElementById('bloque-navidad-tv');
-                if (_navidadBgm) { unmuteBtn.style.display = 'none'; currentEl.muted = true; currentEl.volume = 0; } else { const _navidadBgm = !!document.getElementById('bloque-navidad-tv');
-                if (_navidadBgm) { unmuteBtn.style.display = 'none'; currentEl.muted = true; currentEl.volume = 0; } else { const _navidadBgm = !!document.getElementById('bloque-navidad-tv');
-                if (_navidadBgm) { unmuteBtn.style.display = 'none'; currentEl.muted = true; currentEl.volume = 0; } else { if(!audioEnabled) unmuteBtn.style.display = 'block'; currentEl.muted = !audioEnabled; } } } }
-                
+                const hayMusicaNavidad = !!document.getElementById('bloque-navidad-tv');
+                currentEl.muted = hayMusicaNavidad || !audioEnabled;
+                if (hayMusicaNavidad) currentEl.volume = 0;
+                unmuteBtn.style.display = currentEl.muted && !hayMusicaNavidad ? 'block' : 'none';
+                vigilarVideo(currentEl);
+
                 let playPromise = currentEl.play();
                 if (playPromise !== undefined) {
                     playPromise.catch(error => {
+                        if (!esActual(currentEl)) return;
                         console.warn("Autoplay prevenido. Silenciando y forzando play.", error);
                         currentEl.muted = true;
                         currentEl.play().catch(e => {
                             console.error("No se pudo reproducir el video:", e);
-                            playNext();
+                            saltarFallido(currentEl);
                         });
                     });
                 }
@@ -1063,6 +1095,7 @@
                             if (promptBtn) promptBtn.style.display = 'none';
                             fadeInAudio();
                         }).catch(err => {
+                            if (err && err.name === 'AbortError') return; // Se cambió de tema a mitad de carga
                             if (err && err.name === 'NotAllowedError') {
                                 // El navegador bloqueó reproducción automática con sonido hasta el primer clic/toque
                                 if (promptBtn) promptBtn.style.display = 'flex';
@@ -1084,11 +1117,14 @@
                     playCurrentTrack();
                 }
 
+                // Un mismo fallo llega dos veces (evento "error" y play() rechazado): contar solo uno
+                let errorTimer = null;
                 function handleTrackError() {
+                    if (errorTimer) return;
                     consecutiveErrors++;
                     const delay = consecutiveErrors >= shuffledTracks.length ? 15000 : 1000;
                     if (consecutiveErrors >= shuffledTracks.length) consecutiveErrors = 0;
-                    setTimeout(nextTrack, delay);
+                    errorTimer = setTimeout(() => { errorTimer = null; nextTrack(); }, delay);
                 }
 
                 bgAudio.addEventListener('ended', nextTrack);

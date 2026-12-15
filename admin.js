@@ -12,7 +12,6 @@ const firebaseConfig = {
 firebase.initializeApp(firebaseConfig);
 const auth = firebase.auth();
 const db = firebase.firestore();
-const storage = firebase.storage();
 
 // Utilidad de seguridad para prevenir XSS
 function escapeHTML(str) {
@@ -37,6 +36,7 @@ async function notificarMake(tipo, data) {
     try {
         if (!MAKE_WEBHOOK_URL) {
             console.warn("Webhook URL no configurada, se omite notificación a Make");
+            alert("Las redes sociales no están configuradas: no se envió la publicación.");
             return;
         }
 
@@ -52,14 +52,25 @@ async function notificarMake(tipo, data) {
             descripcion_larga: descLarga
         };
 
-        await fetch(MAKE_WEBHOOK_URL, {
+        const respuesta = await fetch(MAKE_WEBHOOK_URL, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(payloadMake)
         });
-        console.log("Notificación enviada a Make.com exitosamente.");
+        if (!respuesta.ok) throw new Error(`Make respondió ${respuesta.status}`);
     } catch(e) {
         console.error("Error al notificar a Make.com", e);
+        alert("No se pudo confirmar el envío a redes sociales. Revisa en Make.com si llegó antes de repetirlo.");
+    }
+}
+
+// Al editar sin cambiar la foto, reutiliza la que ya está guardada para no publicar en redes sin imagen
+async function completarMedia(datos, coleccion, id) {
+    if (datos.imagen || !id) return;
+    const doc = await db.collection(coleccion).doc(id).get();
+    if (doc.exists && doc.data().imagen) {
+        datos.imagen = doc.data().imagen;
+        datos.tipo_media = doc.data().tipo_media || 'imagen';
     }
 }
 
@@ -87,27 +98,30 @@ formPosUsuario.addEventListener('submit', async (e) => {
         btn.disabled = true;
 
         const data = {
-            nombre: document.getElementById('pos-user-nombre').value,
-            pin: document.getElementById('pos-user-pin').value,
+            nombre: document.getElementById('pos-user-nombre').value.trim(),
+            pin: document.getElementById('pos-user-pin').value.trim(),
             timestamp: firebase.firestore.FieldValue.serverTimestamp()
         };
+
+        if (!data.nombre || !/^\d{4,6}$/.test(data.pin)) {
+            alert("Escribe el nombre y un PIN de 4 a 6 números.");
+            return;
+        }
+
+        // El PIN identifica al cajero: no puede repetirse, tampoco al editar
+        const pinCheck = await db.collection("pos_users").where("pin", "==", data.pin).get();
+        if (pinCheck.docs.some(doc => doc.id !== id)) {
+            alert("Ese PIN ya está en uso. Por favor, elige otro.");
+            return;
+        }
 
         if (id) {
             await db.collection("pos_users").doc(id).update(data);
         } else {
-            // Verificar si el PIN ya existe
-            const pinCheck = await db.collection("pos_users").where("pin", "==", data.pin).get();
-            if(!pinCheck.empty) {
-                alert("Ese PIN ya está en uso. Por favor, elige otro.");
-                btn.innerText = 'Guardar';
-                btn.disabled = false;
-                return;
-            }
             await db.collection("pos_users").add(data);
         }
         
-        window.closeModal('pos-usuario');
-        cargarPosUsuarios();
+        window.closeModal('pos-usuario'); // La lista se actualiza sola (onSnapshot)
     } catch (error) {
         console.error("Error al guardar usuario POS:", error);
         alert("Error al guardar: " + error.message);
@@ -117,9 +131,22 @@ formPosUsuario.addEventListener('submit', async (e) => {
     }
 });
 
+let posUsuarios = new Map();
+let detenerPosUsuarios = null;
+let detenerVentas = null;
+
+function detenerEscuchas() {
+    if (detenerPosUsuarios) detenerPosUsuarios();
+    if (detenerVentas) detenerVentas();
+    detenerPosUsuarios = detenerVentas = null;
+    posUsuarios = new Map();
+}
+
 function cargarPosUsuarios() {
-    db.collection("pos_users").orderBy("timestamp", "desc").onSnapshot(snapshot => {
+    if (detenerPosUsuarios) detenerPosUsuarios();
+    detenerPosUsuarios = db.collection("pos_users").orderBy("timestamp", "desc").onSnapshot(snapshot => {
         const list = document.getElementById('pos-usuarios-list');
+        posUsuarios = new Map(snapshot.docs.map(doc => [doc.id, doc.data()]));
         if (snapshot.empty) {
             list.innerHTML = '<div class="col-span-full text-center py-10 text-gray-500">Aún no hay cajeros creados.</div>';
             return;
@@ -127,7 +154,6 @@ function cargarPosUsuarios() {
         let html = '';
         snapshot.forEach(doc => {
             const d = doc.data();
-            const dataStr = JSON.stringify(d).replace(/"/g, '&quot;');
             html += `
                 <div class="bg-gray-900 border border-gray-800 rounded-xl overflow-hidden p-4 relative flex items-center justify-between">
                     <div class="flex items-center gap-3">
@@ -136,11 +162,11 @@ function cargarPosUsuarios() {
                         </div>
                         <div>
                             <h4 class="font-bold text-white">${escapeHTML(d.nombre)}</h4>
-                            <p class="text-xs text-gray-500">PIN: ${d.pin}</p>
+                            <p class="text-xs text-gray-500">PIN: ${'•'.repeat(String(d.pin || '').length)}</p>
                         </div>
                     </div>
                     <div class="flex gap-2">
-                        <button onclick="editPosUsuario('${doc.id}', '${dataStr}')" class="w-8 h-8 bg-blue-900 hover:bg-blue-800 text-blue-400 rounded flex items-center justify-center transition-colors"><i data-lucide="edit-2" class="w-4 h-4"></i></button>
+                        <button onclick="editPosUsuario('${doc.id}')" class="w-8 h-8 bg-blue-900 hover:bg-blue-800 text-blue-400 rounded flex items-center justify-center transition-colors"><i data-lucide="edit-2" class="w-4 h-4"></i></button>
                         <button onclick="eliminarDoc('pos_users', '${doc.id}')" class="w-8 h-8 bg-red-900 hover:bg-red-800 text-red-400 rounded flex items-center justify-center transition-colors"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
                     </div>
                 </div>
@@ -148,24 +174,28 @@ function cargarPosUsuarios() {
         });
         list.innerHTML = html;
         lucide.createIcons();
+    }, error => {
+        console.error("Error al cargar cajeros:", error);
+        document.getElementById('pos-usuarios-list').innerHTML = '<div class="col-span-full text-center py-10 text-red-500">No se pudieron cargar los cajeros.</div>';
     });
 }
 
-function editPosUsuario(id, dataStr) {
-    const data = JSON.parse(dataStr.replace(/&quot;/g, '"'));
-    document.getElementById('form-pos-usuario').reset();
+function editPosUsuario(id) {
+    const data = posUsuarios.get(id);
+    if (!data) return;
+    window.openModal('pos-usuario', true);
     document.getElementById('pos-user-id').value = id;
-    document.getElementById('pos-user-nombre').value = data.nombre;
-    document.getElementById('pos-user-pin').value = data.pin;
-    window.openModal('pos-usuario');
+    document.getElementById('pos-user-nombre').value = data.nombre || '';
+    document.getElementById('pos-user-pin').value = data.pin || '';
 }
 
 // ================= VENTAS (HISTORIAL) =================
 function cargarVentas() {
-    db.collection("ventas").orderBy("timestamp", "desc").limit(50).onSnapshot(snapshot => {
+    if (detenerVentas) detenerVentas();
+    detenerVentas = db.collection("ventas").orderBy("timestamp", "desc").limit(50).onSnapshot(snapshot => {
         const list = document.getElementById('ventas-list');
         if (snapshot.empty) {
-            list.innerHTML = '<tr><td colspan="4" class="text-center py-10 text-gray-500">No hay ventas registradas aún.</td></tr>';
+            list.innerHTML = '<tr><td colspan="5" class="text-center py-10 text-gray-500">No hay ventas registradas aún.</td></tr>';
             return;
         }
         let html = '';
@@ -174,8 +204,8 @@ function cargarVentas() {
             const date = v.timestamp ? v.timestamp.toDate().toLocaleString('es-CO') : 'Reciente';
             
             let articulosHtml = '<ul class="list-disc pl-4 text-xs text-gray-400">';
-            v.articulos.forEach(art => {
-                articulosHtml += `<li>${art.cantidad}x ${escapeHTML(art.nombre)} ($${(art.precio * art.cantidad).toLocaleString('es-CO')})</li>`;
+            (v.articulos || []).forEach(art => {
+                articulosHtml += `<li>${escapeHTML(art.cantidad)}x ${escapeHTML(art.nombre)} ($${((Number(art.precio) || 0) * (Number(art.cantidad) || 0)).toLocaleString('es-CO')})</li>`;
             });
             articulosHtml += '</ul>';
 
@@ -184,12 +214,16 @@ function cargarVentas() {
                     <td class="px-6 py-4 whitespace-nowrap text-white">${date}</td>
                     <td class="px-6 py-4 whitespace-nowrap text-cyan-400"><i data-lucide="user" class="w-3 h-3 inline mr-1"></i>${escapeHTML(v.vendedor_nombre)}</td>
                     <td class="px-6 py-4">${articulosHtml}</td>
-                    <td class="px-6 py-4 whitespace-nowrap font-bold text-green-400">$${v.total.toLocaleString('es-CO')}</td>
+                    <td class="px-6 py-4 whitespace-nowrap">${escapeHTML(v.metodo_pago || 'Sin registrar')}</td>
+                    <td class="px-6 py-4 whitespace-nowrap font-bold text-green-400">$${(Number(v.total) || 0).toLocaleString('es-CO')}</td>
                 </tr>
             `;
         });
         list.innerHTML = html;
         lucide.createIcons();
+    }, error => {
+        console.error("Error al cargar ventas:", error);
+        document.getElementById('ventas-list').innerHTML = '<tr><td colspan="5" class="text-center py-10 text-red-500">No se pudieron cargar las ventas.</td></tr>';
     });
 }
 
@@ -206,15 +240,8 @@ auth.onAuthStateChanged(async (user) => {
                 MAKE_WEBHOOK_URL = secrets.make_webhook || "";
                 IMGBB_API_KEY = secrets.imgbb_key || "";
             } else {
-                // Auto-configuración inicial (Guarda las llaves actuales en Firestore para la próxima vez)
-                const defaultSecrets = {
-                    make_webhook: "https://hook.us2.make.com/0fc9d73m1gxd8dllmxdl349gmnv1a221",
-                    imgbb_key: "bb9a038e12fb6cfaee4a2e3fce81225f"
-                };
-                await db.collection("config").doc("secrets").set(defaultSecrets);
-                MAKE_WEBHOOK_URL = defaultSecrets.make_webhook;
-                IMGBB_API_KEY = defaultSecrets.imgbb_key;
-                console.log("Secretos auto-configurados en Firebase");
+                // Las llaves nunca van en este archivo: es público. Se crean a mano en Firestore.
+                console.warn("Falta el documento config/secrets (campos make_webhook e imgbb_key).");
             }
         } catch(e) {
             console.error("Error obteniendo secretos:", e);
@@ -235,6 +262,7 @@ auth.onAuthStateChanged(async (user) => {
         if(window.cargarTV) cargarTV();
     } else {
         // No está conectado: Mostrar Login
+        detenerEscuchas();
         loginScreen.classList.remove('hidden');
         dashboardScreen.classList.add('hidden');
     }
@@ -328,6 +356,7 @@ formProducto.addEventListener('submit', async (e) => {
             const tituloEnriquecido = `🛍️ ${data.nombre}\nCategoría: ${data.categoria}\n\n${data.desc}\n\nPrecio: $${data.precio.toLocaleString('es-CO')} COP`;
             const makeData = { ...data, titulo: tituloEnriquecido, formato_redes: formato };
             delete makeData.timestamp; // Make.com no entiende objetos Firebase ServerTimestamp
+            await completarMedia(makeData, "productos", id);
             notificarMake("nuevo_producto", makeData);
         }
         
@@ -368,7 +397,7 @@ async function cargarProductos() {
             card.innerHTML = `
                 <div class="flex justify-between items-start mb-4">
                     <div class="w-12 h-12 rounded-lg bg-gray-800 flex items-center justify-center overflow-hidden border border-gray-700">
-                        ${p.tipo_media === 'video' ? `<video src="${escapeHTML(p.imagen)}" autoplay loop muted playsinline class="w-full h-full object-cover"></video>` : `<img src="${p.imagen ? escapeHTML(p.imagen) : ''}" onerror="this.src='https://placehold.co/100x100?text=Prod'" class="w-full h-full object-cover">`}
+                        ${p.tipo_media === 'video' ? `<video src="${escapeHTML(p.imagen)}" autoplay loop muted playsinline class="w-full h-full object-cover"></video>` : `<img src="${p.imagen ? escapeHTML(p.imagen) : ''}" onerror="this.onerror=null;this.src='https://placehold.co/100x100?text=Prod'" class="w-full h-full object-cover">`}
                     </div>
                     <div class="flex gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
                         <button onclick="editarProducto('${id}')" class="text-gray-400 hover:text-blue-400"><i data-lucide="edit" class="w-4 h-4"></i></button>
@@ -391,23 +420,19 @@ async function cargarProductos() {
 
 // Editar Producto
 window.editarProducto = async (id) => {
-    const querySnapshot = await db.collection("productos").get();
-    querySnapshot.forEach((docSnap) => {
-        if(docSnap.id === id) {
-            const p = docSnap.data();
-            document.getElementById('prod-id').value = id;
-            document.getElementById('prod-nombre').value = p.nombre;
-            document.getElementById('prod-categoria').value = p.categoria;
-            document.getElementById('prod-desc').value = p.desc;
-            document.getElementById('prod-precio').value = p.precio;
-            document.getElementById('prod-precio-old').value = p.precio_old || '';
-            document.getElementById('prod-stock').value = p.stock !== null && p.stock !== undefined ? p.stock : '';
-            document.getElementById('prod-imagen').value = '';
-            
-            document.getElementById('modal-producto-title').innerText = 'Editar Producto';
-            document.getElementById('modal-producto').classList.remove('hidden');
-        }
-    });
+    try {
+        const docSnap = await db.collection("productos").doc(id).get();
+        if (!docSnap.exists) throw new Error("El registro ya no existe.");
+        const p = docSnap.data();
+        window.openModal('producto', true);
+        document.getElementById('prod-id').value = id;
+        document.getElementById('prod-nombre').value = p.nombre;
+        document.getElementById('prod-categoria').value = p.categoria;
+        document.getElementById('prod-desc').value = p.desc;
+        document.getElementById('prod-precio').value = p.precio;
+        document.getElementById('prod-precio-old').value = p.precio_old || '';
+        document.getElementById('prod-stock').value = p.stock !== null && p.stock !== undefined ? p.stock : '';
+    } catch (error) { alert("Error al obtener datos: " + error.message); }
 };
 
 
@@ -467,6 +492,7 @@ formPromocion.addEventListener('submit', async (e) => {
             const tituloEnriquecido = `🔥 ${data.nombre} 🔥\n🏷️ ${data.descuento}\n\n${data.desc}\n\n${data.precio_old ? `❌ Normal: $${data.precio_old.toLocaleString('es-CO')}\n` : ''}✅ Promo: $${data.precio.toLocaleString('es-CO')} COP`;
             const makeData = { ...data, titulo: tituloEnriquecido, formato_redes: formato };
             delete makeData.timestamp; // Make.com no entiende objetos Firebase ServerTimestamp
+            await completarMedia(makeData, "promociones", id);
             notificarMake("nueva_promocion", makeData);
         }
         
@@ -499,7 +525,7 @@ async function cargarPromociones() {
             card.className = "bg-gray-900 border border-gray-800 rounded-xl p-5 relative group flex gap-4";
             card.innerHTML = `
                 <div class="w-16 h-16 rounded-xl bg-gray-800 flex items-center justify-center flex-shrink-0 overflow-hidden border border-gray-700">
-                    ${p.tipo_media === 'video' ? `<video src="${escapeHTML(p.imagen)}" autoplay loop muted playsinline class="w-full h-full object-cover"></video>` : `<img src="${p.imagen ? escapeHTML(p.imagen) : ''}" onerror="this.src='https://placehold.co/100x100?text=Sin+Foto'" class="w-full h-full object-cover">`}
+                    ${p.tipo_media === 'video' ? `<video src="${escapeHTML(p.imagen)}" autoplay loop muted playsinline class="w-full h-full object-cover"></video>` : `<img src="${p.imagen ? escapeHTML(p.imagen) : ''}" onerror="this.onerror=null;this.src='https://placehold.co/100x100?text=Sin+Foto'" class="w-full h-full object-cover">`}
                 </div>
                 <div class="flex-1">
                     <div class="flex justify-between items-start">
@@ -522,22 +548,18 @@ async function cargarPromociones() {
 }
 
 window.editarPromocion = async (id) => {
-    const querySnapshot = await db.collection("promociones").get();
-    querySnapshot.forEach((docSnap) => {
-        if(docSnap.id === id) {
-            const p = docSnap.data();
-            document.getElementById('promo-id').value = id;
-            document.getElementById('promo-nombre').value = p.nombre;
-            document.getElementById('promo-descuento').value = p.descuento;
-            document.getElementById('promo-desc').value = p.desc;
-            document.getElementById('promo-precio').value = p.precio;
-            document.getElementById('promo-precio-old').value = p.precio_old || '';
-            // Limpiar el input de imagen para que no intente re-subir la misma al editar si no la cambia
-            document.getElementById('promo-imagen').value = '';
-            document.getElementById('modal-promocion-title').innerText = 'Editar Promoción';
-            document.getElementById('modal-promocion').classList.remove('hidden');
-        }
-    });
+    try {
+        const docSnap = await db.collection("promociones").doc(id).get();
+        if (!docSnap.exists) throw new Error("El registro ya no existe.");
+        const p = docSnap.data();
+        window.openModal('promocion', true);
+        document.getElementById('promo-id').value = id;
+        document.getElementById('promo-nombre').value = p.nombre;
+        document.getElementById('promo-descuento').value = p.descuento;
+        document.getElementById('promo-desc').value = p.desc;
+        document.getElementById('promo-precio').value = p.precio;
+        document.getElementById('promo-precio-old').value = p.precio_old || '';
+    } catch (error) { alert("Error al obtener datos: " + error.message); }
 };
 
 
@@ -595,6 +617,7 @@ formServicio.addEventListener('submit', async (e) => {
             const tituloEnriquecido = `🛠️ ${data.titulo}\n\n${data.desc}\n\nConoce más sobre este servicio en nuestra página web oficial o contáctanos por WhatsApp.`;
             const makeData = { ...data, titulo: tituloEnriquecido, formato_redes: formato };
             delete makeData.timestamp; // Make.com no entiende objetos Firebase ServerTimestamp
+            await completarMedia(makeData, "servicios", id);
             notificarMake("nuevo_servicio", makeData);
         }
         
@@ -640,7 +663,7 @@ async function cargarServicios() {
                     <button onclick="eliminarDoc('servicios', '${id}')" class="text-gray-400 hover:text-red-500 bg-gray-800 p-1 rounded"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
                 </div>
                 <div class="w-12 h-12 rounded-xl bg-black border-2 flex items-center justify-center mb-4 overflow-hidden" style="border-color: ${colorHex}">
-                    ${p.tipo_media === 'video' ? `<video src="${escapeHTML(p.imagen)}" autoplay loop muted playsinline class="w-full h-full object-cover"></video>` : `<img src="${p.imagen ? escapeHTML(p.imagen) : ''}" onerror="this.src='https://placehold.co/100x100?text=Serv'" class="w-full h-full object-cover">`}
+                    ${p.tipo_media === 'video' ? `<video src="${escapeHTML(p.imagen)}" autoplay loop muted playsinline class="w-full h-full object-cover"></video>` : `<img src="${p.imagen ? escapeHTML(p.imagen) : ''}" onerror="this.onerror=null;this.src='https://placehold.co/100x100?text=Serv'" class="w-full h-full object-cover">`}
                 </div>
                 <h3 class="font-bold mt-2 mb-2">${escapeHTML(p.titulo)}</h3>
                 <p class="text-xs text-gray-500">${escapeHTML(p.desc)}</p>
@@ -653,19 +676,16 @@ async function cargarServicios() {
 }
 
 window.editarServicio = async (id) => {
-    const querySnapshot = await db.collection("servicios").get();
-    querySnapshot.forEach((docSnap) => {
-        if(docSnap.id === id) {
-            const p = docSnap.data();
-            document.getElementById('serv-id').value = id;
-            document.getElementById('serv-titulo').value = p.titulo;
-            document.getElementById('serv-desc').value = p.desc;
-            document.getElementById('serv-imagen').value = '';
-            document.getElementById('serv-color').value = p.color;
-            document.getElementById('modal-servicio-title').innerText = 'Editar Servicio';
-            document.getElementById('modal-servicio').classList.remove('hidden');
-        }
-    });
+    try {
+        const docSnap = await db.collection("servicios").doc(id).get();
+        if (!docSnap.exists) throw new Error("El registro ya no existe.");
+        const p = docSnap.data();
+        window.openModal('servicio', true);
+        document.getElementById('serv-id').value = id;
+        document.getElementById('serv-titulo').value = p.titulo;
+        document.getElementById('serv-desc').value = p.desc;
+        document.getElementById('serv-color').value = p.color;
+    } catch (error) { alert("Error al obtener datos: " + error.message); }
 };
 
 // ================= GALERÍA =================
@@ -690,6 +710,8 @@ function resizeImageAndGetBase64(file, maxWidth = 800) {
                 canvas.width = width;
                 canvas.height = height;
                 const ctx = canvas.getContext('2d');
+                ctx.fillStyle = '#ffffff'; // JPEG no tiene transparencia: sin esto el fondo sale negro
+                ctx.fillRect(0, 0, width, height);
                 ctx.drawImage(img, 0, 0, width, height);
                 // Comprimir a JPEG 0.8 para no ocupar tanto espacio
                 resolve(canvas.toDataURL('image/jpeg', 0.8));
@@ -831,7 +853,7 @@ async function cargarGaleria() {
             const card = document.createElement('div');
             card.className = "bg-gray-900 border border-gray-800 rounded-xl overflow-hidden relative group aspect-square";
             card.innerHTML = `
-                ${p.tipo_media === 'video' ? `<video src="${escapeHTML(p.imagen)}" autoplay loop muted playsinline class="w-full h-full object-cover"></video>` : `<img src="${p.imagen}" class="w-full h-full object-cover" alt="Trabajo">`}
+                ${p.tipo_media === 'video' ? `<video src="${escapeHTML(p.imagen)}" autoplay loop muted playsinline class="w-full h-full object-cover"></video>` : `<img src="${escapeHTML(p.imagen)}" loading="lazy" class="w-full h-full object-cover" alt="Trabajo">`}
                 <div class="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col justify-center items-center p-4">
                     <p class="text-white text-sm font-bold text-center mb-4 truncate w-full">${escapeHTML(p.titulo)}</p>
                     <button onclick="eliminarDoc('galeria', '${id}')" class="bg-red-600 hover:bg-red-500 text-white px-3 py-1 rounded flex items-center gap-2 text-sm"><i data-lucide="trash-2" class="w-4 h-4"></i> Eliminar</button>
@@ -854,7 +876,7 @@ window.eliminarDoc = async (coleccion, id) => {
             if(coleccion === 'servicios') cargarServicios();
             if(coleccion === 'galeria') cargarGaleria();
             if(coleccion === 'catalogo') cargarCatalogo();
-            if(coleccion === 'pos_users') cargarPosUsuarios();
+            if(coleccion === 'tv_cartelera') cargarTV();
         } catch(error) {
             alert("Error al eliminar: " + error.message);
         }
@@ -918,6 +940,7 @@ document.getElementById('form-catalogo').addEventListener('submit', async (e) =>
             const tituloEnriquecido = `📦 ${data.nombre}\nCategoría: ${data.categoria}\n\n${data.desc}\n\nPrecio: $${data.precio.toLocaleString('es-CO')} COP`;
             const makeData = { ...data, titulo: tituloEnriquecido, formato_redes: formato };
             delete makeData.timestamp; 
+            await completarMedia(makeData, "catalogo", id);
             notificarMake("nuevo_catalogo", makeData);
         }
 
@@ -952,12 +975,12 @@ async function cargarCatalogo() {
             card.className = "bg-gray-900 border border-gray-800 rounded-xl overflow-hidden relative group";
             card.innerHTML = `
                 <div class="aspect-square relative overflow-hidden bg-gray-800">
-                    ${d.tipo_media === 'video' ? `<video src="${escapeHTML(d.imagen)}" autoplay loop muted playsinline class="w-full h-full object-cover group-hover:scale-110 transition-transform duration-500"></video>` : (d.imagen ? `<img src="${d.imagen}" class="w-full h-full object-cover group-hover:scale-110 transition-transform duration-500" alt="${escapeHTML(d.nombre)}">` : '<div class="w-full h-full flex items-center justify-center text-gray-500"><i data-lucide="image" class="w-10 h-10"></i></div>')}
+                    ${d.tipo_media === 'video' ? `<video src="${escapeHTML(d.imagen)}" autoplay loop muted playsinline class="w-full h-full object-cover group-hover:scale-110 transition-transform duration-500"></video>` : (d.imagen ? `<img src="${escapeHTML(d.imagen)}" loading="lazy" class="w-full h-full object-cover group-hover:scale-110 transition-transform duration-500" alt="${escapeHTML(d.nombre)}">` : '<div class="w-full h-full flex items-center justify-center text-gray-500"><i data-lucide="image" class="w-10 h-10"></i></div>')}
                 </div>
                 <div class="p-4">
                     <span class="text-xs text-green-500 font-bold uppercase tracking-wider mb-1 block">${escapeHTML(d.categoria || '')}</span>
                     <h4 class="text-white font-bold truncate">${escapeHTML(d.nombre)}</h4>
-                    <p class="text-green-400 font-bold mt-2">$${d.precio ? d.precio.toLocaleString() : '0'} ${d.stock !== null && d.stock !== undefined ? `<span class="ml-2 text-xs text-cyan-400">Stock: ${d.stock}</span>` : ''}</p>
+                    <p class="text-green-400 font-bold mt-2">$${(Number(d.precio) || 0).toLocaleString('es-CO')} ${d.stock !== null && d.stock !== undefined ? `<span class="ml-2 text-xs text-cyan-400">Stock: ${d.stock}</span>` : ''}</p>
                     <div class="flex gap-2 mt-4 opacity-0 group-hover:opacity-100 transition-opacity">
                         <button onclick="editarCatalogo('${id}')" class="flex-1 bg-gray-700 hover:bg-gray-600 text-white py-1 rounded text-sm transition-colors flex justify-center items-center gap-1"><i data-lucide="edit" class="w-3 h-3"></i> Editar</button>
                         <button onclick="eliminarDoc('catalogo', '${id}')" class="bg-red-600 hover:bg-red-500 text-white px-3 py-1 rounded transition-colors"><i data-lucide="trash-2" class="w-3 h-3"></i></button>
@@ -976,15 +999,13 @@ window.editarCatalogo = async (id) => {
         const docSnap = await db.collection("catalogo").doc(id).get();
         if(docSnap.exists) {
             const data = docSnap.data();
+            window.openModal('catalogo', true);
             document.getElementById('cat-id').value = id;
             document.getElementById('cat-nombre').value = data.nombre;
             document.getElementById('cat-categoria').value = data.categoria || '';
             document.getElementById('cat-desc').value = data.desc || '';
             document.getElementById('cat-precio').value = data.precio || '';
             document.getElementById('cat-stock').value = data.stock !== null && data.stock !== undefined ? data.stock : '';
-            
-            document.getElementById('modal-catalogo-title').innerText = 'Editar Artículo';
-            document.getElementById('modal-catalogo').classList.remove('hidden');
         }
     } catch (error) { alert("Error al obtener datos: " + error.message); }
 };
@@ -1090,7 +1111,7 @@ if(formTV) {
             await db.collection("tv_cartelera").add({
                 url: secureUrl,
                 tipo: tipo,
-                duracion: Number(duracion) || 10,
+                duracion: Math.max(3, Number(duracion) || 10),
                 timestamp: firebase.firestore.FieldValue.serverTimestamp()
             });
             
@@ -1141,7 +1162,7 @@ async function cargarTV() {
                         </div>
                     </div>
                     <div class="p-3 flex justify-between items-center">
-                        <span class="text-xs text-gray-400 font-bold uppercase"><span class="text-green-500">#${index + 1}</span> - ${p.tipo}</span>
+                        <span class="text-xs text-gray-400 font-bold uppercase"><span class="text-green-500">#${index + 1}</span> - ${escapeHTML(p.tipo)}</span>
                         <button onclick="eliminarDoc('tv_cartelera', '${id}')" class="w-8 h-8 bg-red-900/50 hover:bg-red-800 text-red-400 rounded flex items-center justify-center transition-colors"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
                     </div>
                 </div>
@@ -1174,8 +1195,10 @@ async function moverItemTV(currentId, dir) {
         
         // Intercambiar timestamps
         if (time1 && time2) {
-            await db.collection("tv_cartelera").doc(currentDoc.id).update({ timestamp: time2 });
-            await db.collection("tv_cartelera").doc(targetDoc.id).update({ timestamp: time1 });
+            const lote = db.batch();
+            lote.update(currentDoc.ref, { timestamp: time2 });
+            lote.update(targetDoc.ref, { timestamp: time1 });
+            await lote.commit();
             cargarTV(); // Recargar UI
         }
     } catch (e) {
