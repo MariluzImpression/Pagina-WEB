@@ -13,6 +13,7 @@
 
     <!-- Firebase COMPAT (carga síncrona, antes de pos.js) -->
     <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-auth-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore-compat.js"></script>
 
     <style>
@@ -78,11 +79,27 @@
         <div class="text-center mb-8">
             <img src="logo.png" alt="IMPRESSION PLOTTER - IMPRESIONES - MULTISERVICIOS" class="h-14 mx-auto mb-6" onerror="this.style.display='none'">
             <h2 class="text-3xl font-heading font-extrabold mb-2 text-white tracking-wide">Acceso a Caja</h2>
-            <p class="text-gray-400 text-base">Ingresa tu PIN de vendedor</p>
+            <p id="login-subtitle" class="text-gray-400 text-base">Conectando...</p>
+        </div>
+
+        <!-- Vincular equipo: solo la primera vez en cada computador de caja -->
+        <div id="device-panel" class="hidden bg-[#0a0a0a] border border-gray-900 rounded-2xl p-6">
+            <form id="form-device" class="flex flex-col gap-4">
+                <div>
+                    <label for="device-email" class="text-xs text-gray-400 mb-1 block">Correo de la caja</label>
+                    <input id="device-email" type="email" autocomplete="username" required class="w-full bg-[#0f172a] border border-[#1e293b] rounded-xl px-4 py-3 text-white focus:outline-none focus:border-cyan-500">
+                </div>
+                <div>
+                    <label for="device-password" class="text-xs text-gray-400 mb-1 block">Contraseña</label>
+                    <input id="device-password" type="password" autocomplete="current-password" required class="w-full bg-[#0f172a] border border-[#1e293b] rounded-xl px-4 py-3 text-white focus:outline-none focus:border-cyan-500">
+                </div>
+                <div id="device-error" role="alert" class="hidden text-red-400 text-sm text-center font-semibold bg-red-900/20 px-3 py-2 rounded-lg"></div>
+                <button type="submit" id="btn-device" class="w-full py-4 rounded-xl bg-[#064e3b] text-[#34d399] hover:bg-green-600 hover:text-white font-bold transition-colors">Vincular este equipo</button>
+            </form>
         </div>
 
         <!-- Panel PIN -->
-        <div id="pin-panel" class="bg-[#0a0a0a] border border-gray-900 rounded-2xl p-6">
+        <div id="pin-panel" class="hidden bg-[#0a0a0a] border border-gray-900 rounded-2xl p-6">
             <form id="login-form-pin" class="flex flex-col gap-4">
                 <div>
                     <input id="pin-display" type="password" inputmode="numeric" maxlength="6" placeholder="••••••" class="w-full bg-[#0f172a] border border-[#1e293b] rounded-xl px-4 py-6 text-center text-3xl tracking-[0.5em] focus:outline-none focus:border-cyan-500 text-white shadow-inner transition-colors" aria-label="PIN ingresado" required autofocus autocomplete="off">
@@ -94,6 +111,7 @@
                     <i data-lucide="arrow-right" class="w-5 h-5 pointer-events-none"></i>
                 </button>
             </form>
+            <button type="button" id="btn-unlink" class="w-full mt-4 text-xs text-gray-500 hover:text-red-400 transition-colors">Desvincular este equipo</button>
         </div>
     </div>
 </div>
@@ -285,6 +303,6 @@
     </div>
 </div>
 
-<script src="pos.js?v=3.1"></script>
+<script src="pos.js?v=3.2"></script>
 </body>
 </html>

@@ -1,0 +1,84 @@
+rules_version = '2';
+
+// Reglas de Firestore de IMPRESSION. Antes de publicarlas, lee seguridad/README.md:
+// sin los documentos de "roles", ni el panel ni la caja podrán entrar.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // El rol vive en roles/{uid}, campo "rol": "admin" o "caja".
+    // Tener cuenta no basta: una cuenta sin rol no puede hacer nada más que un visitante.
+    function tieneRol(rol) {
+      return request.auth != null
+        && get(/databases/$(database)/documents/roles/$(request.auth.uid)).data.rol == rol;
+    }
+    function esAdmin() { return tieneRol('admin'); }
+    function esCaja() { return tieneRol('caja'); }
+
+    // La caja solo puede descontar existencias, nunca precios ni otros datos.
+    function soloDescuentaStock() {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['stock'])
+        && resource.data.stock is number
+        && request.resource.data.stock is number
+        && request.resource.data.stock < resource.data.stock;
+    }
+
+    // Los roles solo se cambian desde la consola de Firebase.
+    match /roles/{uid} {
+      allow read, write: if false;
+    }
+
+    match /productos/{id} {
+      allow read: if true;
+      allow create, delete: if esAdmin();
+      allow update: if esAdmin() || (esCaja() && soloDescuentaStock());
+    }
+    match /catalogo/{id} {
+      allow read: if true;
+      allow create, delete: if esAdmin();
+      allow update: if esAdmin() || (esCaja() && soloDescuentaStock());
+    }
+
+    match /servicios/{id} {
+      allow read: if true;
+      allow write: if esAdmin();
+    }
+    match /promociones/{id} {
+      allow read: if true;
+      allow write: if esAdmin();
+    }
+    match /galeria/{id} {
+      allow read: if true;
+      allow write: if esAdmin();
+    }
+    match /tv_cartelera/{id} {
+      allow read: if true;
+      allow write: if esAdmin();
+    }
+
+    // PIN de cajeros: la caja consulta de a uno, nunca la lista completa.
+    match /pos_users/{id} {
+      allow read, write: if esAdmin();
+      allow list: if esCaja() && request.query.limit <= 1;
+    }
+
+    // La caja registra ventas, pero no las lee, corrige ni borra.
+    match /ventas/{id} {
+      allow read: if esAdmin();
+      allow create: if esCaja()
+        && request.resource.data.keys().hasOnly(
+          ['vendedor_id', 'vendedor_nombre', 'total', 'metodo_pago', 'articulos', 'timestamp'])
+        && request.resource.data.vendedor_id is string
+        && request.resource.data.vendedor_nombre is string
+        && request.resource.data.total is number
+        && request.resource.data.total >= 0
+        && request.resource.data.metodo_pago in ['Efectivo', 'Transferencia', 'Tarjeta', 'Otro']
+        && request.resource.data.articulos is list
+        && request.resource.data.articulos.size() > 0
+        && request.resource.data.timestamp == request.time;
+    }
+
+    match /config/{id} {
+      allow read, write: if esAdmin();
+    }
+  }
+}

@@ -1,6 +1,6 @@
 // ============================================================
 // POS.JS — Punto de Venta de IMPRESSION Corporativo
-// Versión: 3.1 — Control de stock en el ticket y botón COBRAR corregido
+// Versión: 3.2 — El equipo inicia sesión en Firebase antes de aceptar el PIN
 // ============================================================
 
 // --- Configuración de Firebase ---
@@ -14,12 +14,14 @@ const firebaseConfig = {
 };
 
 // Inicializar Firebase inmediatamente (los scripts ya cargaron antes que este archivo)
+// La app lleva nombre propio para que la sesión de la caja no cierre la del panel
+// de administración cuando ambos se usan en el mismo navegador.
 let db;
+let auth;
 try {
-    if (!firebase.apps.length) {
-        firebase.initializeApp(firebaseConfig);
-    }
-    db = firebase.firestore();
+    const appCaja = firebase.initializeApp(firebaseConfig, 'caja');
+    db = appCaja.firestore();
+    auth = appCaja.auth();
 } catch (e) {
     console.error("Error inicializando Firebase en POS:", e);
     alert("Error de conexión con la base de datos. Recarga la página.");
@@ -94,6 +96,52 @@ function showLoginError(msg) {
     }
 }
 
+function mostrarErrorEquipo(msg) {
+    const el = getEl('device-error');
+    el.innerText = msg;
+    el.classList.toggle('hidden', !msg);
+}
+
+// Sin sesión se pide vincular el equipo; con sesión se pide el PIN del cajero.
+function mostrarAcceso(usuario) {
+    getEl('device-panel').classList.toggle('hidden', !!usuario);
+    getEl('pin-panel').classList.toggle('hidden', !usuario);
+    getEl('login-subtitle').innerText = usuario
+        ? 'Ingresa tu PIN de vendedor'
+        : 'Vincula este equipo con la cuenta de la caja';
+    if (!usuario && loggedUser) cerrarTurno();
+}
+
+async function vincularEquipo(e) {
+    e.preventDefault();
+    const btn = getEl('btn-device');
+    const clave = getEl('device-password');
+    mostrarErrorEquipo('');
+    btn.disabled = true;
+    btn.innerText = 'Vinculando...';
+    try {
+        await auth.signInWithEmailAndPassword(getEl('device-email').value.trim(), clave.value);
+        getEl('login-error').classList.add('hidden');
+    } catch (error) {
+        console.error("Error al vincular el equipo:", error.code);
+        const mensajes = {
+            'auth/network-request-failed': 'Sin conexión. Verifica el internet.',
+            'auth/too-many-requests': 'Demasiados intentos. Espera unos minutos.',
+            'auth/user-disabled': 'La cuenta de la caja está desactivada.'
+        };
+        mostrarErrorEquipo(mensajes[error.code] || 'Correo o contraseña incorrectos.');
+    } finally {
+        clave.value = '';
+        btn.disabled = false;
+        btn.innerText = 'Vincular este equipo';
+    }
+}
+
+function desvincularEquipo() {
+    if (!confirm("Para volver a usar la caja aquí necesitarás el correo y la contraseña. ¿Desvincular este equipo?")) return;
+    auth.signOut();
+}
+
 async function loginPin(e) {
     if (e) e.preventDefault();
     if (isLoginInProgress) return;
@@ -143,7 +191,9 @@ async function loginPin(e) {
         }
     } catch (error) {
         console.error("Error al verificar PIN:", error);
-        showLoginError("Error de conexión. Verifica el internet.");
+        showLoginError(error.code === 'permission-denied'
+            ? "Este equipo no tiene permiso de caja. Avisa al administrador."
+            : "Error de conexión. Verifica el internet.");
         if (pinInput) pinInput.value = "";
     } finally {
         isLoginInProgress = false;
@@ -187,6 +237,10 @@ function entrarAlPOS() {
 
 function logoutPos() {
     if (!confirm("¿Seguro deseas cerrar la caja?")) return;
+    cerrarTurno();
+}
+
+function cerrarTurno() {
     loggedUser = null;
     cart = [];
     lastSale = null;
@@ -528,6 +582,7 @@ async function processCheckout() {
 
         const ventaRef = db.collection("ventas").doc();
         batch.set(ventaRef, {
+            vendedor_id: loggedUser.id,
             vendedor_nombre: loggedUser.nombre,
             total,
             metodo_pago: metodo_pago,
@@ -610,6 +665,9 @@ document.addEventListener('DOMContentLoaded', () => {
         if (loginForm) {
             loginForm.addEventListener('submit', loginPin);
         }
+        getEl('form-device').addEventListener('submit', vincularEquipo);
+        getEl('btn-unlink').addEventListener('click', desvincularEquipo);
+        auth.onAuthStateChanged(mostrarAcceso);
 
         // ── Pestañas (Tabs) ──
         const tabBtns = document.querySelectorAll('.tab-btn');
