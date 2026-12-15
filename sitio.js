@@ -333,7 +333,7 @@
     }
 
     function precioConAnterior(d, clase) {
-        return `${Number(d.precio_old) > 0 ? `<span class="text-[10px] text-gray-500 line-through">$${pesos(d.precio_old)}</span>` : '<span class="text-[10px] text-gray-500 opacity-0">.</span>'}
+        return `${Number(d.precio_old) > Number(d.precio) ? `<span class="text-[10px] text-gray-500 line-through">$${pesos(d.precio_old)}</span>` : '<span class="text-[10px] text-gray-500 opacity-0">.</span>'}
             <span class="${clase} font-bold text-white">$${pesos(d.precio)} <span class="text-xs font-normal text-gray-400">COP</span></span>`;
     }
 
