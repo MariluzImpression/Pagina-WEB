@@ -189,16 +189,17 @@ service cloud.firestore {
       allow create: if esGenerador()
         && request.resource.data.keys().hasOnly(
           ['estado', 'dia', 'titular', 'apoyo', 'texto', 'foto_id', 'articulo', 'tendencia',
-           'tendencia_fuente', 'motivo', 'reemplaza', 'creada_en'])
+           'tendencia_fuente', 'motivo', 'reemplaza', 'creada_en',
+           'tv_titular', 'tv_apoyo', 'precio', 'color', 'efecto', 'partes'])
         && request.resource.data.estado == 'pendiente'
         && request.resource.data.titular is string
         && request.resource.data.texto is string && request.resource.data.texto.size() < 2000
         && request.resource.data.creada_en == request.time;
 
-      // Las imágenes entran en el mismo envío que su propuesta y no se reemplazan después.
+      // La foto y las partes del video entran en el mismo envío que su propuesta y no se reemplazan después.
       match /archivos/{pieza} {
         allow read, delete: if esAdmin();
-        allow create: if esGenerador() && pieza in ['red', 'tv']
+        allow create: if esGenerador() && pieza.matches('foto|reel-[0-6]')
           && request.resource.data.keys().hasOnly(['jpg'])
           && request.resource.data.jpg is bytes
           && !exists(/databases/$(database)/documents/contenido_propuestas/$(id))

@@ -6,8 +6,9 @@
     <title>IMPRESSION TV</title>
     
     <script src="https://cdn.tailwindcss.com"></script>
-    <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@800&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@600;800&display=swap" rel="stylesheet">
     
+    <script src="pieza-animada.js?v=1.0"></script>
     <!-- Firebase Compat SDKs -->
     <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore-compat.js"></script>
@@ -512,7 +513,8 @@
                 newPlaylist.push({
                     id: doc.id,
                     url: data.url,
-                    tipo: data.tipo, // 'imagen' o 'video'
+                    tipo: data.tipo, // 'imagen', 'video' o 'animada'
+                    pieza: data.pieza || null, // textos, color y efecto de las animadas
                     duracion: data.duracion || 10 // segundos (por defecto 10 para imágenes)
                 });
             });
@@ -563,6 +565,8 @@
                         el.dataset.fallo = '1';
                         saltarFallido(el);
                     });
+                } else if (item.tipo === 'animada' && item.pieza && window.PiezaAnimada) {
+                    el = document.createElement('div'); // se dibuja en vivo al llegar su turno
                 } else {
                     el = document.createElement('img');
                     el.src = item.url;
@@ -630,6 +634,7 @@
                 // Limpiar la clase previous después de que termine la transición
                 setTimeout(() => {
                     prevEl.classList.remove('previous');
+                    if (prevEl.tagName === 'DIV' && !prevEl.classList.contains('active')) prevEl.innerHTML = ''; // libera memoria del TV
                 }, 1200); // 1.2s es la duración de la transición en CSS
             }
 
@@ -683,6 +688,7 @@
                     }
                 };
             } else {
+                if (currentEl.tagName === 'DIV') animarPieza(currentEl, currentItem);
                 // Es imagen
                 setTimeout(() => {
                     progressBar.style.transition = `width ${currentItem.duracion}s linear`;
@@ -693,6 +699,18 @@
                     playNext();
                 }, currentItem.duracion * 1000);
             }
+        }
+
+        function animarPieza(el, item) {
+            // La guirnalda y el saludo de temporada tapan los bordes: se deja libre ese espacio
+            const navidad = !!document.getElementById('bloque-navidad-tv');
+            PiezaAnimada.montar(el, { ...item.pieza, foto: item.url }, {
+                arriba: navidad ? .05 : .02, abajo: navidad ? .1 : .03, segundos: item.duracion, rodante: false
+            }).catch(error => {
+                console.error("Error mostrando pieza animada:", error);
+                el.dataset.fallo = '1';
+                saltarFallido(el);
+            });
         }
 
         function stopPlayback() {

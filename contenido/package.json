@@ -6,6 +6,7 @@
     "node": ">=22"
   },
   "dependencies": {
-    "heic-convert": "2.1.0"
+    "heic-convert": "2.1.0",
+    "mp4-muxer": "5.2.2"
   }
 }

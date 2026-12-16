@@ -30,7 +30,7 @@ try {
     if ($origen -ne $destino) {
         New-Item -ItemType Directory -Force $destino | Out-Null
         Get-ChildItem $origen -File | Copy-Item -Destination $destino -Force
-        Copy-Item (Join-Path $origen '..\logo.png') $programa -Force
+        'logo.png', 'pieza-animada.js' | ForEach-Object { Copy-Item (Join-Path $origen "..\$_") $programa -Force }
     }
     Push-Location $destino
     try { npm.cmd ci --omit=dev --ignore-scripts --no-audit --no-fund; Assert-Paso 'No se pudieron instalar los componentes.' } finally { Pop-Location }

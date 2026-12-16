@@ -1,7 +1,7 @@
 // ============================================================
 // CONTENIDO-ADMIN.JS — Panel: aprobar el contenido diario
 // Las propuestas las crea contenido/generar.mjs. Nada se publica sin pulsar Aprobar.
-// Usa db, escapeHTML, crearCuentaLimitada, enviarAMake y IMGBB_API_KEY de admin.js
+// Usa db, escapeHTML, crearCuentaLimitada, uploadMedia, enviarAMake y IMGBB_API_KEY de admin.js
 // ============================================================
 (() => {
     const el = (id) => document.getElementById(id);
@@ -22,11 +22,34 @@
         if (!imagenes.has(clave)) {
             const d = await coleccion().doc(id).collection('archivos').doc(pieza).get();
             if (!d.exists) throw new Error('la imagen no llegó completa');
-            const blob = new Blob([d.data().jpg.toUint8Array()], { type: 'image/jpeg' });
-            imagenes.set(clave, { blob, url: URL.createObjectURL(blob) });
+            return guardar(clave, new Blob([d.data().jpg.toUint8Array()], { type: 'image/jpeg' }));
         }
         return imagenes.get(clave);
     }
+
+    function guardar(clave, blob) {
+        imagenes.set(clave, { blob, url: URL.createObjectURL(blob) });
+        return imagenes.get(clave);
+    }
+
+    // El video llega en partes porque Firestore admite 1 MiB por documento
+    async function leerVideo(p) {
+        const clave = `${p.id}/reel`;
+        if (imagenes.has(clave)) return imagenes.get(clave);
+        const partes = await Promise.all(Array.from({ length: Number(p.partes) }, (_, i) => coleccion().doc(p.id).collection('archivos').doc(`reel-${i}`).get()));
+        if (!partes.length || partes.some(d => !d.exists)) throw new Error('el video no llegó completo');
+        return guardar(clave, new Blob(partes.map(d => d.data().jpg.toUint8Array()), { type: 'video/mp4' }));
+    }
+
+    const datosTV = (p) => ({ titular: p.tv_titular, apoyo: p.tv_apoyo, precio: p.precio, color: p.color, efecto: p.efecto });
+
+    // Ya atendida, sus archivos sobran: lo publicado vive en Cloudinary e ImgBB
+    async function borrarArchivos(id) {
+        const lote = db.batch();
+        (await coleccion().doc(id).collection('archivos').get()).forEach(d => lote.delete(d.ref));
+        await lote.commit();
+    }
+    const limpiar = (id) => borrarArchivos(id).catch(e => console.warn('Archivos sin borrar:', e));
 
     const fuente = (p) => /^https:\/\//.test(p.tendencia_fuente || '')
         ? `<a href="${escapeHTML(p.tendencia_fuente)}" target="_blank" rel="noopener noreferrer" class="underline text-cyan-400">Ver fuente</a>` : '';
@@ -38,8 +61,9 @@
         div.dataset.id = p.id;
         div.innerHTML = `
             <div class="flex flex-col gap-4">
-                <div><p class="text-sm text-gray-400 mb-2">Instagram y Facebook</p><img data-pieza="red" alt="Pieza para redes: ${escapeHTML(p.titular)}" class="w-full max-w-md rounded-lg bg-gray-800" style="aspect-ratio:4/5"></div>
-                <div><p class="text-sm text-gray-400 mb-2">Pantalla TV</p><img data-pieza="tv" alt="Pieza para la TV: ${escapeHTML(p.titular)}" class="w-full rounded-lg bg-gray-800" style="aspect-ratio:16/9"></div>
+                <div><p class="text-sm text-gray-400 mb-2">Reel de Instagram y Facebook</p><video data-pieza="reel" controls autoplay muted loop playsinline aria-label="Reel: ${escapeHTML(p.titular)}" class="w-full max-w-xs rounded-lg bg-gray-800" style="aspect-ratio:9/16"></video></div>
+                <div><p class="text-sm text-gray-400 mb-2">Pantalla TV</p><div data-pieza="tv" role="img" aria-label="Pieza para la TV: ${escapeHTML(p.tv_titular)}" class="relative w-full max-w-xs rounded-lg bg-gray-800 overflow-hidden" style="aspect-ratio:9/16"></div>
+                    <button data-accion="repetir" class="mt-2 px-4 py-3 bg-gray-800 hover:bg-gray-700 text-white font-semibold rounded-lg">Repetir animación</button></div>
             </div>
             <div class="flex flex-col gap-4">
                 <label class="text-sm text-gray-400">Texto de la publicación (puedes corregirlo)
@@ -54,10 +78,16 @@
                     <button data-accion="descartar" class="py-3 bg-gray-800 hover:bg-gray-700 text-white font-semibold rounded-lg">Descartar</button>
                 </div>
             </div>`;
-        ['red', 'tv'].forEach(pieza => leerImagen(p.id, pieza)
-            .then(i => { div.querySelector(`[data-pieza="${pieza}"]`).src = i.url; })
-            .catch(e => avisar(div, `No se pudo mostrar una imagen: ${e.message}. No la apruebes.`)));
+        const falla = (e) => avisar(div, `No se pudo mostrar una pieza: ${e.message}. No la apruebes.`);
+        leerVideo(p).then(v => { div.querySelector('[data-pieza="reel"]').src = v.url; }).catch(falla);
+        leerImagen(p.id, 'foto').then(() => animar(div, p)).catch(falla);
         return div;
+    }
+
+    async function animar(div, p) {
+        const { url } = await leerImagen(p.id, 'foto');
+        const caja = div.querySelector('[data-pieza="tv"]');
+        if (caja.clientWidth) await PiezaAnimada.montar(caja, { ...datosTV(p), foto: url }, { arriba: .05, abajo: .1, rodante: false });
     }
 
     function avisar(div, texto) {
@@ -100,8 +130,8 @@
         return r.data.url;
     }
 
-    async function ponerEnTV(url) {
-        await db.collection('tv_cartelera').add({ url, tipo: 'imagen', duracion: 10, origen: 'contenido_diario', timestamp: ahora() });
+    async function ponerEnTV(url, pieza) {
+        await db.collection('tv_cartelera').add({ url, tipo: 'animada', pieza, duracion: 12, origen: 'contenido_diario', timestamp: ahora() });
         const todas = (await db.collection('tv_cartelera').where('origen', '==', 'contenido_diario').get()).docs
             .sort((a, b) => (b.data().timestamp?.toMillis() ?? Infinity) - (a.data().timestamp?.toMillis() ?? Infinity));
         await Promise.all(todas.slice(PIEZAS_EN_TV).map(d => d.ref.delete()));
@@ -116,21 +146,22 @@
         const lugares = [redes && 'Instagram y Facebook', tv && 'la pantalla TV'].filter(Boolean).join(' y en ');
         if (!confirm(`Se publicará ahora en ${lugares}. ¿Continuar?`)) return;
         // Las imágenes se suben antes de tomarla: si algo falla aquí, sigue pendiente y se puede repetir
-        const urlRed = redes && await subir(p.id, 'red');
-        const urlTv = tv && await subir(p.id, 'tv');
+        const urlRed = redes && (await uploadMedia(new File([(await leerVideo(p)).blob], `${p.id}.mp4`, { type: 'video/mp4' }))).url;
+        const urlTv = tv && await subir(p.id, 'foto');
         await tomar(p.id, { estado: 'publicando', texto });
         const hechos = [], fallos = [];
         if (redes) {
             try {
-                await enviarAMake('contenido_diario', { nombre: p.titular, titulo: texto, imagen: urlRed, tipo_media: 'imagen', formato_redes: 'publicacion' });
+                await enviarAMake('contenido_diario', { nombre: p.titular, titulo: texto, imagen: urlRed, tipo_media: 'video', formato_redes: 'reel' });
                 hechos.push('enviada a redes');
             } catch (e) { console.error('Contenido a Make:', e); fallos.push('no se confirmó el envío a redes: mira Instagram y Facebook'); }
         }
         if (tv) {
-            try { await ponerEnTV(urlTv); hechos.push('en la TV'); }
+            try { await ponerEnTV(urlTv, datosTV(p)); hechos.push('en la TV'); }
             catch (e) { console.error('Contenido a TV:', e); fallos.push('revisa la pestaña Pantalla TV'); }
         }
         await coleccion().doc(p.id).update({ estado: fallos.length ? 'revisar' : 'publicada', resultado: [...hechos, ...fallos].join(' · ') });
+        if (!fallos.length) limpiar(p.id);
     }
 
     el('contenido-list').addEventListener('click', async (e) => {
@@ -139,6 +170,7 @@
         const div = boton.closest('article');
         const p = propuestas.find(x => x.id === div.dataset.id);
         const botones = div.querySelectorAll('button');
+        if (boton.dataset.accion === 'repetir') return animar(div, p).catch(e => avisar(div, e.message));
         const texto = boton.innerText;
         botones.forEach(b => { b.disabled = true; });
         div.querySelector('[data-aviso]').classList.add('hidden');
@@ -146,9 +178,9 @@
             if (boton.dataset.accion === 'aprobar') { boton.innerText = 'Publicando...'; await aprobar(div, p); }
             if (boton.dataset.accion === 'cambiar') {
                 const nota = prompt('¿Qué quieres cambiar? Por ejemplo: usa otra foto, o un tono más formal.');
-                if (nota?.trim()) await tomar(p.id, { estado: 'cambio', nota: nota.trim().slice(0, 500) });
+                if (nota?.trim()) { await tomar(p.id, { estado: 'cambio', nota: nota.trim().slice(0, 500) }); limpiar(p.id); }
             }
-            if (boton.dataset.accion === 'descartar' && confirm('¿Descartar esta propuesta? No se publicará.')) await tomar(p.id, { estado: 'descartada' });
+            if (boton.dataset.accion === 'descartar' && confirm('¿Descartar esta propuesta? No se publicará.')) { await tomar(p.id, { estado: 'descartada' }); limpiar(p.id); }
         } catch (error) {
             console.error('Error en contenido:', error);
             avisar(div, error.message);
@@ -180,6 +212,14 @@
             alert('No se pudo crear la conexión: ' + error.message);
         } finally { boton.disabled = false; }
     });
+
+    // La vista previa necesita su tamaño real: se anima al abrir la pestaña
+    document.querySelector('[data-tab="tab-contenido"]').addEventListener('click', () => requestAnimationFrame(() => {
+        el('contenido-list').querySelectorAll('article').forEach(div => {
+            const p = propuestas.find(x => x.id === div.dataset.id);
+            if (p) animar(div, p).catch(e => avisar(div, e.message));
+        });
+    }));
 
     window.detenerContenido = () => {
         if (detener) detener();

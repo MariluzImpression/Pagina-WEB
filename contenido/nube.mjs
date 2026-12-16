@@ -16,7 +16,7 @@ const deCampos = (f = {}) => Object.fromEntries(Object.entries(f).map(([k, v]) =
 const textos = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, { stringValue: String(v) }]));
 
 async function pedir(url, opciones = {}) {
-    const r = await fetch(url, { ...opciones, signal: AbortSignal.timeout(60000) });
+    const r = await fetch(url, { ...opciones, signal: AbortSignal.timeout(180000) });
     const d = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(`${new URL(url).hostname} respondió ${r.status}: ${d.error?.message || ''}`.slice(0, 300));
     return d;
@@ -53,7 +53,7 @@ export async function leerPropuestas(headers) {
     return d.filter(x => x.document).map(x => ({ ...deCampos(x.document.fields), id: x.document.name.split('/').pop() }));
 }
 
-// La propuesta y sus dos imágenes entran juntas o no entra ninguna
+// La propuesta, su foto y su video entran juntos o no entra ninguna
 export async function enviar(headers, id, propuesta, archivos) {
     const name = `${DOCS}/contenido_propuestas/${id}`;
     const currentDocument = { exists: false };

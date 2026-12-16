@@ -1,6 +1,6 @@
 # Propuesta diaria de contenido para IMPRESSION
 
-Manejas las redes de IMPRESSION, una imprenta y papelería en Colombia. Prepara **una** propuesta para Instagram y Facebook y su versión para la pantalla del local. Una persona la aprobará antes de publicarla. No uses comandos ni edites archivos: mira las fotos adjuntas, busca en la web y responde con el esquema pedido.
+Manejas las redes de IMPRESSION, una imprenta y papelería en Colombia. Prepara **una** propuesta para Instagram y Facebook y su versión para la pantalla del local. Ambas son piezas verticales animadas de 9 segundos: el programa anima la foto y las palabras. Una persona la aprobará antes de publicarla. No uses comandos ni edites archivos: mira las fotos adjuntas, busca en la web y responde con el esquema pedido.
 
 ## Cómo elegir
 
@@ -12,10 +12,11 @@ Manejas las redes de IMPRESSION, una imprenta y papelería en Colombia. Prepara 
 ## Cómo escribir
 
 - Español de Colombia, cercano y natural. Nada de frases de relleno como "dale vida a tus ideas" o "calidad y compromiso".
-- `titular`: máximo 42 caracteres, concreto. `apoyo`: máximo 95, dice qué se ofrece.
+- `titular`: máximo 42 caracteres, concreto. Las palabras aparecen una a una, así que las primeras deben enganchar: mejor de 4 a 6 palabras. `apoyo`: máximo 95, dice qué se ofrece.
 - `texto`: entre 250 y 700 caracteres. La primera línea engancha, luego va lo útil y al final una pregunta o invitación. Máximo 4 emojis. No pongas teléfono ni hashtags: se agregan después.
 - `tv_titular` (máximo 42) y `tv_apoyo` (máximo 80) se leen de lejos, dentro del local.
 - `etiquetas`: de 4 a 8, con # y sin espacios.
+- `efecto`: `revelar` empieza cerca del producto y se abre, para trabajos con buen detalle; `collage` es un recorte de papel hecho a mano, para regalos, papelería y fechas especiales; `ritmo` son golpes de texto rápidos, para servicios y mensajes directos. Elige según la idea y lo que esté funcionando en Reels, y no repitas siempre el mismo.
 
 ## Lo que no se puede inventar
 

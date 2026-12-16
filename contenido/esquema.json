@@ -11,11 +11,11 @@
     "etiquetas": { "type": "array", "items": { "type": "string" } },
     "tv_titular": { "type": "string" },
     "tv_apoyo": { "type": "string" },
-    "estilo": { "type": "string", "enum": ["panel", "invertida", "marco"] },
+    "efecto": { "type": "string", "enum": ["revelar", "collage", "ritmo"] },
     "color": { "type": "string", "enum": ["rosa", "azul", "amarillo", "naranja"] },
     "tendencia": { "type": "string" },
     "tendencia_fuente": { "type": "string" },
     "motivo": { "type": "string" }
   },
-  "required": ["foto_id", "articulo_id", "mostrar_precio", "titular", "apoyo", "texto", "etiquetas", "tv_titular", "tv_apoyo", "estilo", "color", "tendencia", "tendencia_fuente", "motivo"]
+  "required": ["foto_id", "articulo_id", "mostrar_precio", "titular", "apoyo", "texto", "etiquetas", "tv_titular", "tv_apoyo", "efecto", "color", "tendencia", "tendencia_fuente", "motivo"]
 }

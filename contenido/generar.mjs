@@ -7,11 +7,12 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { conectar, enviar, leerColeccion, leerPropuestas } from './nube.mjs';
-import { abrirNavegador, COLORES, pieza, previa } from './diseno.mjs';
+import { abrirNavegador, previa } from './diseno.mjs';
 
 const AQUI = path.dirname(fileURLToPath(import.meta.url));
 const DATOS = process.env.CONTENIDO_DATOS || path.join(process.env.LOCALAPPDATA || os.homedir(), 'IMPRESSION-contenido');
 const PRECIO_MINIMO = 500; // por debajo suele ser un precio incompleto: no se anuncia
+const TAMANO_PARTE = 900_000; // Firestore admite 1 MiB por documento: el video va en partes
 const TIPOS = { '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp', '.heic': 'image/heic', '.heif': 'image/heic' };
 
 const leer = (f, siNo) => {
@@ -145,24 +146,28 @@ async function preparar({ entrada, salida, otra, prueba, navegador }) {
     console.log('Montando las piezas...');
     const foto = candidatas.find(c => c.id === r.foto_id);
     const precio = r.mostrar_precio ? `Desde ${pesos(articulo.precio)}` : '';
-    const comun = { foto: foto.datos, logo: comoDatos(fs.readFileSync(path.join(AQUI, '..', 'logo.png')), 'image/png'), precio, color: COLORES[r.color], estilo: r.estilo };
-    const enRed = pieza({ ...comun, titular: r.titular, apoyo: r.apoyo });
-    const enTv = pieza({ ...comun, titular: r.tv_titular, apoyo: r.tv_apoyo, tv: true });
-    const red = await navegador.captura(enRed, 1080, 1350, 4 / 3, [92, 86, 80, 70]);
-    const tv = await navegador.captura(enTv, 1920, 1080, 2, [88, 82, 76]) || await navegador.captura(enTv, 1920, 1080, 4 / 3, [88, 80, 70]);
-    if (!red || !tv) throw new Error('La imagen quedó demasiado pesada.');
+    const logo = comoDatos(fs.readFileSync(path.join(AQUI, '..', 'logo.png')), 'image/png');
+    // La TV dibuja la pieza en vivo con esta foto; el ancho de 2160 es el de su pantalla
+    const medidas = await navegador.medir(foto.datos);
+    const ancho = Math.min(2160, medidas.ancho), alto = Math.round(ancho * medidas.alto / medidas.ancho);
+    const fotoTv = await navegador.captura(previa(foto.datos), ancho, alto, 1, [92, 86, 80, 70, 60]);
+    if (!fotoTv) throw new Error('La foto quedó demasiado pesada.');
+    const { portada, video } = await navegador.grabar({ foto: foto.datos, titular: r.titular, apoyo: r.apoyo, precio, color: r.color, efecto: r.efecto }, { logo, arriba: .07, abajo: .17 });
+    const partes = Math.ceil(video.length / TAMANO_PARTE);
+    if (partes > 7) throw new Error('El video quedó demasiado pesado.');
 
     const texto = [r.texto.trim(), precio && `💰 ${precio}`, '📲 WhatsApp 302 609 3879', r.etiquetas.join(' ')].filter(Boolean).join('\n\n');
     const id = `${dia()}-${Date.now().toString(36)}`;
     const destino = path.join(salida, id);
     fs.mkdirSync(destino);
-    fs.writeFileSync(path.join(destino, 'redes.jpg'), red);
-    fs.writeFileSync(path.join(destino, 'tv.jpg'), tv);
+    fs.writeFileSync(path.join(destino, 'reel.mp4'), video);
+    fs.writeFileSync(path.join(destino, 'portada.jpg'), portada);
     fs.writeFileSync(path.join(destino, 'texto.txt'), `${texto}\n\n---\nIdea: ${r.tendencia}\nFuente: ${r.tendencia_fuente}\n`);
     if (cabeceras) await enviar(cabeceras, id, {
         estado: 'pendiente', dia: dia(), titular: r.titular, apoyo: r.apoyo, texto, foto_id: foto.id, articulo: articulo?.nombre || '',
-        tendencia: r.tendencia, tendencia_fuente: r.tendencia_fuente, motivo: r.motivo, reemplaza: cambio?.id || ''
-    }, { red, tv });
+        tendencia: r.tendencia, tendencia_fuente: r.tendencia_fuente, motivo: r.motivo, reemplaza: cambio?.id || '',
+        tv_titular: r.tv_titular, tv_apoyo: r.tv_apoyo, precio, color: r.color, efecto: r.efecto, partes
+    }, { foto: fotoTv, ...Object.fromEntries(Array.from({ length: partes }, (_, i) => [`reel-${i}`, video.subarray(i * TAMANO_PARTE, (i + 1) * TAMANO_PARTE)])) });
     historial.push({ dia: dia(), id, foto_id: foto.id, titular: r.titular });
     guardar(archivoHistorial, historial.slice(-400));
     console.log(`Lista: "${r.titular}". ${cabeceras ? 'Ya está en el panel, en Contenido por aprobar.' : `Guardada en ${destino}. No se envió al panel.`}`);

@@ -1,6 +1,6 @@
 # Contenido diario de IMPRESSION
 
-Cada día prepara una publicación para Instagram y Facebook y una pieza para la TV. Nada se publica sin aprobarlo en el panel.
+Cada día prepara un Reel para Instagram y Facebook y una pieza animada para la TV. Nada se publica sin aprobarlo en el panel.
 
 ## Uso diario
 
@@ -25,8 +25,10 @@ Para actualizar, abre de nuevo `Instalar.cmd` desde la versión nueva.
 - `generar.mjs` reúne fotos y artículos, consulta a ChatGPT y envía la propuesta. `diseno.mjs` monta las piezas y `nube.mjs` habla con Firestore. `instrucciones.md` define el tono y los límites.
 - Usa Codex con la sesión de ChatGPT, nunca claves API. Consume el cupo del plan; si se agota, ese intento falla y se repite a la hora siguiente.
 - ChatGPT solo elige foto y textos. El precio sale del catálogo, se rechaza cualquier precio escrito por ChatGPT y no se usan precios menores de $500.
-- Las fotos no se modifican: se colocan completas dentro del diseño.
-- Las imágenes quedan privadas en Firestore hasta aprobarlas. Al aprobar se suben a ImgBB y salen por Make y `tv_cartelera`. La TV conserva las últimas 5 piezas diarias.
+- El diseño y el movimiento están en `../pieza-animada.js`: tres efectos (`revelar`, `collage`, `ritmo`). La TV lo dibuja en vivo a la resolución de la pantalla, que es vertical. Para redes se graba cuadro a cuadro en MP4 de 1080 × 1920 y 9 segundos, con Chrome o Edge y sin programas de pago.
+- Las fotos no se alteran: se colocan completas y solo se acercan o se mueven.
+- El Reel sale sin sonido. La música se agrega en Instagram.
+- La foto y el video quedan privados en Firestore hasta aprobarlos. Al aprobar, el video se sube a Cloudinary y sale por Make; la foto se sube a ImgBB y va a `tv_cartelera`. Luego se borran de Firestore. La TV conserva las últimas 5 piezas diarias.
 - Si una propuesta queda en **Revisar antes de repetir**, mira primero las redes: pudo haberse publicado.
 
 ## Archivos del computador
@@ -37,5 +39,5 @@ Prueba manual: `node generar.mjs --prueba` guarda en `2-Propuestas` sin enviar a
 
 ## Límites
 
-- Los videos aún no se usan. TikTok no se publica desde aquí.
+- Los videos grabados con el celular aún no se usan. TikTok no se publica desde aquí.
 - Para desinstalar, borra la tarea `IMPRESSION contenido diario` del Programador de tareas y la carpeta anterior.

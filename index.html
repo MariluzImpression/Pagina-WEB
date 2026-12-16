@@ -1,6 +1,11 @@
 <!DOCTYPE html>
 <html lang="es" class="scroll-smooth">
 <head>
+    <script>
+        // Las direcciones en mayúsculas (/TV, /POS) caen en la portada: llevarlas a su página
+        if (/^\/(tv|pos|admin|catalogo)\/?$/i.test(location.pathname) && location.pathname !== location.pathname.toLowerCase())
+            location.replace(location.pathname.toLowerCase().replace(/\/$/, '') + location.search);
+    </script>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>IMPRESSION | Plotter, Impresiones y Multiservicios en Saravena</title>
