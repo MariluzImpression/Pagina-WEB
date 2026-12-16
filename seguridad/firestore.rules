@@ -14,6 +14,10 @@ service cloud.firestore {
     function esCaja() {
       return request.auth != null && request.auth.uid in ['caja-mostrador'];
     }
+    // El administrador también puede abrir la caja y vender desde su equipo.
+    function operaCaja() {
+      return esCaja() || esAdmin();
+    }
 
     // La caja solo puede descontar existencias, nunca precios ni otros datos.
     function soloDescuentaStock() {
@@ -100,7 +104,7 @@ service cloud.firestore {
     match /caja_turnos/{id} {
       allow read: if esAdmin();
       allow get: if esCaja() && esTurnoAbierto(id);
-      allow create: if esCaja()
+      allow create: if operaCaja()
         && request.resource.data.keys().hasOnly(
           ['estado', 'base', 'abierto_por', 'abierto_por_id', 'abierto_en'])
         && request.resource.data.estado == 'abierto'
@@ -108,7 +112,7 @@ service cloud.firestore {
         && request.resource.data.abierto_por is string
         && request.resource.data.abierto_en == request.time
         && getAfter(rutaEstado()).data.turno_id == id;
-      allow update: if esCaja()
+      allow update: if operaCaja()
         && resource.data.estado == 'abierto'
         && request.resource.data.estado == 'cerrado'
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(
@@ -123,7 +127,7 @@ service cloud.firestore {
     // Dinero que entra o sale del cajón sin ser una venta.
     match /caja_movimientos/{id} {
       allow read: if esAdmin() || (esCaja() && esTurnoAbierto(resource.data.turno_id));
-      allow create: if esCaja()
+      allow create: if operaCaja()
         && request.resource.data.keys().hasOnly(
           ['turno_id', 'tipo', 'monto', 'motivo', 'vendedor_id', 'vendedor_nombre', 'timestamp'])
         && esTurnoAbierto(request.resource.data.turno_id)
@@ -138,7 +142,7 @@ service cloud.firestore {
     // El administrador solo puede anularlas: nadie cambia importes ni borra ventas.
     match /ventas/{id} {
       allow read: if esAdmin() || (esCaja() && esTurnoAbierto(resource.data.turno_id));
-      allow create: if esCaja()
+      allow create: if operaCaja()
         && request.resource.data.keys().hasOnly(
           ['turno_id', 'vendedor_id', 'vendedor_nombre', 'total', 'metodo_pago', 'pagos',
            'recibido', 'nota', 'articulos', 'fecha_equipo', 'timestamp'])

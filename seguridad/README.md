@@ -14,13 +14,14 @@ Estado: el acceso de la caja y sus reglas están publicados desde el 16 de dicie
 | Existencias | No | Solo descontar | Todo |
 | PIN de cajeros | No | Consultar uno a la vez | Todo |
 | Artículos de caja (`pos_articulos`) | No | Ver y descontar existencias | Todo |
-| Turno de caja (`caja_estado`, `caja_turnos`) | No | Abrir, ver y cerrar el turno actual | Ver |
-| Entradas y salidas (`caja_movimientos`) | No | Registrar y ver las del turno abierto | Ver |
-| Ventas | No | Registrar y ver las del turno abierto | Ver y anular |
+| Turno de caja (`caja_estado`, `caja_turnos`) | No | Abrir, ver y cerrar el turno actual | Ver todos, abrir y cerrar |
+| Entradas y salidas (`caja_movimientos`) | No | Registrar y ver las del turno abierto | Registrar y ver todas |
+| Ventas | No | Registrar y ver las del turno abierto | Registrar, ver todas y anular |
 | `config` (claves) | No | No | Todo |
 
 ## Turnos y ventas (POS 4.0)
 
+- La caja funciona en cualquier equipo vinculado con la cuenta de la caja o la de administración, más el PIN. En el mostrador conviene la de la caja: la otra deja el panel accesible en ese navegador.
 - `caja_estado/actual` guarda el id del turno abierto. Hay un solo turno a la vez para todas las cajas.
 - Sin turno abierto las reglas rechazan ventas y movimientos. Al cerrarlo, la caja deja de ver sus ventas.
 - Una venta no se edita ni se borra. El administrador la anula desde el panel y las existencias se devuelven.
