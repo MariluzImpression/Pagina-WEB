@@ -1,6 +1,6 @@
 # Acceso de la caja y reglas de Firestore
 
-Estado: **preparado, sin publicar**.
+Estado: el acceso de la caja y sus reglas están publicados desde el 16 de diciembre de 2026. El bloque de turnos y artículos de caja (POS 4.0) requiere publicar esta versión de `firestore.rules` **antes** que la web.
 
 ## Cómo funciona
 
@@ -13,10 +13,22 @@ Estado: **preparado, sin publicar**.
 | Productos, catálogo, servicios, promociones, galería, TV | Ver | Ver | Todo |
 | Existencias | No | Solo descontar | Todo |
 | PIN de cajeros | No | Consultar uno a la vez | Todo |
-| Ventas | No | Registrar | Ver |
+| Artículos de caja (`pos_articulos`) | No | Ver y descontar existencias | Todo |
+| Turno de caja (`caja_estado`, `caja_turnos`) | No | Abrir, ver y cerrar el turno actual | Ver |
+| Entradas y salidas (`caja_movimientos`) | No | Registrar y ver las del turno abierto | Ver |
+| Ventas | No | Registrar y ver las del turno abierto | Ver y anular |
 | `config` (claves) | No | No | Todo |
 
-## Activación, en este orden
+## Turnos y ventas (POS 4.0)
+
+- `caja_estado/actual` guarda el id del turno abierto. Hay un solo turno a la vez para todas las cajas.
+- Sin turno abierto las reglas rechazan ventas y movimientos. Al cerrarlo, la caja deja de ver sus ventas.
+- Una venta no se edita ni se borra. El administrador la anula desde el panel y las existencias se devuelven.
+- Sin internet, las ventas quedan en el navegador y se envían al volver la conexión. Abrir y cerrar la caja sí requiere internet.
+- Para publicar: primero `firestore.rules` y enseguida la web. La caja 3.2 no puede vender con estas reglas.
+- Para volver atrás: publica las reglas anteriores (`git show 63538ef:seguridad/firestore.rules`) y revierte el commit de la web. Las colecciones nuevas se conservan.
+
+## Activación inicial, en este orden
 
 Hazla con la caja cerrada. Si publicas las reglas antes de vincular la caja, dejará de funcionar.
 

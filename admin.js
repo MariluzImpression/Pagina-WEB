@@ -133,12 +133,11 @@ formPosUsuario.addEventListener('submit', async (e) => {
 
 let posUsuarios = new Map();
 let detenerPosUsuarios = null;
-let detenerVentas = null;
 
 function detenerEscuchas() {
     if (detenerPosUsuarios) detenerPosUsuarios();
-    if (detenerVentas) detenerVentas();
-    detenerPosUsuarios = detenerVentas = null;
+    window.detenerCaja();
+    detenerPosUsuarios = null;
     posUsuarios = new Map();
 }
 
@@ -189,44 +188,6 @@ function editPosUsuario(id) {
     document.getElementById('pos-user-pin').value = data.pin || '';
 }
 
-// ================= VENTAS (HISTORIAL) =================
-function cargarVentas() {
-    if (detenerVentas) detenerVentas();
-    detenerVentas = db.collection("ventas").orderBy("timestamp", "desc").limit(50).onSnapshot(snapshot => {
-        const list = document.getElementById('ventas-list');
-        if (snapshot.empty) {
-            list.innerHTML = '<tr><td colspan="5" class="text-center py-10 text-gray-500">No hay ventas registradas aún.</td></tr>';
-            return;
-        }
-        let html = '';
-        snapshot.forEach(doc => {
-            const v = doc.data();
-            const date = v.timestamp ? v.timestamp.toDate().toLocaleString('es-CO') : 'Reciente';
-            
-            let articulosHtml = '<ul class="list-disc pl-4 text-xs text-gray-400">';
-            (v.articulos || []).forEach(art => {
-                articulosHtml += `<li>${escapeHTML(art.cantidad)}x ${escapeHTML(art.nombre)} ($${((Number(art.precio) || 0) * (Number(art.cantidad) || 0)).toLocaleString('es-CO')})</li>`;
-            });
-            articulosHtml += '</ul>';
-
-            html += `
-                <tr class="hover:bg-gray-800 transition-colors">
-                    <td class="px-6 py-4 whitespace-nowrap text-white">${date}</td>
-                    <td class="px-6 py-4 whitespace-nowrap text-cyan-400"><i data-lucide="user" class="w-3 h-3 inline mr-1"></i>${escapeHTML(v.vendedor_nombre)}</td>
-                    <td class="px-6 py-4">${articulosHtml}</td>
-                    <td class="px-6 py-4 whitespace-nowrap">${escapeHTML(v.metodo_pago || 'Sin registrar')}</td>
-                    <td class="px-6 py-4 whitespace-nowrap font-bold text-green-400">$${(Number(v.total) || 0).toLocaleString('es-CO')}</td>
-                </tr>
-            `;
-        });
-        list.innerHTML = html;
-        lucide.createIcons();
-    }, error => {
-        console.error("Error al cargar ventas:", error);
-        document.getElementById('ventas-list').innerHTML = '<tr><td colspan="5" class="text-center py-10 text-red-500">No se pudieron cargar las ventas.</td></tr>';
-    });
-}
-
 // --- 1. LÓGICA DE AUTENTICACIÓN (LOGIN) ---
 
 // Escuchar si el usuario está logueado o no
@@ -258,7 +219,7 @@ auth.onAuthStateChanged(async (user) => {
         cargarGaleria();
         cargarCatalogo();
         cargarPosUsuarios();
-        cargarVentas();
+        window.iniciarCaja(); // caja-admin.js
         if(window.cargarTV) cargarTV();
     } else {
         // No está conectado: Mostrar Login

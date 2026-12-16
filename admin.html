@@ -80,17 +80,24 @@
         <!-- Contenido Principal -->
         <div class="flex-1 container mx-auto p-6 flex flex-col gap-6">
             
-            <!-- Pestañas de navegación -->
+            <!-- Pestañas de navegación: la caja y la página web son cosas distintas -->
+            <nav class="flex flex-col gap-4" aria-label="Secciones del panel">
             <div class="flex gap-6 border-b border-gray-800 overflow-x-auto">
+                <span class="pb-2 w-24 shrink-0 text-sm text-gray-400">Caja</span>
+                <button class="tab-btn pb-2 text-cyan-400 font-bold hover:text-cyan-300 transition-colors whitespace-nowrap" data-tab="tab-articulos">Artículos de caja</button>
+                <button class="tab-btn pb-2 text-cyan-400 font-bold hover:text-cyan-300 transition-colors whitespace-nowrap" data-tab="tab-ventas">Ventas y cierres</button>
+                <button class="tab-btn pb-2 text-cyan-400 font-bold hover:text-cyan-300 transition-colors whitespace-nowrap" data-tab="tab-pos-usuarios">Cajeros</button>
+            </div>
+            <div class="flex gap-6 border-b border-gray-800 overflow-x-auto">
+                <span class="pb-2 w-24 shrink-0 text-sm text-gray-400">Página web</span>
                 <button class="tab-btn active pb-2 text-gray-400 font-semibold hover:text-white transition-colors whitespace-nowrap" data-tab="tab-productos">Productos Destacados</button>
                 <button class="tab-btn pb-2 text-gray-400 font-semibold hover:text-white transition-colors whitespace-nowrap" data-tab="tab-promociones">Promociones</button>
                 <button class="tab-btn pb-2 text-gray-400 font-semibold hover:text-white transition-colors whitespace-nowrap" data-tab="tab-servicios">Servicios</button>
                 <button class="tab-btn pb-2 text-gray-400 font-semibold hover:text-white transition-colors whitespace-nowrap" data-tab="tab-galeria">Galería</button>
                 <button class="tab-btn pb-2 text-gray-400 font-semibold hover:text-white transition-colors whitespace-nowrap" data-tab="tab-catalogo">Catálogo Completo</button>
-                <button class="tab-btn pb-2 text-gray-400 font-semibold hover:text-white transition-colors whitespace-nowrap" data-tab="tab-pos-usuarios">Usuarios POS</button>
-                <button class="tab-btn pb-2 text-gray-400 font-semibold hover:text-white transition-colors whitespace-nowrap" data-tab="tab-ventas">Historial de Ventas</button>
                 <button class="tab-btn pb-2 text-green-400 font-bold hover:text-green-300 transition-colors whitespace-nowrap flex items-center gap-2" data-tab="tab-tv"><i data-lucide="tv" class="w-4 h-4"></i> Pantalla TV</button>
             </div>
+            </nav>
 
             <!-- Pestaña: Productos -->
             <div id="tab-productos" class="tab-content">
@@ -170,25 +177,64 @@
                 </div>
             </div>
 
-            <!-- Pestaña: Historial de Ventas -->
-            <div id="tab-ventas" class="tab-content hidden">
-                <div class="flex justify-between items-center mb-6">
-                    <h2 class="text-2xl font-bold font-heading">Historial de Ventas (POS)</h2>
+            <!-- Pestaña: Artículos de caja -->
+            <div id="tab-articulos" class="tab-content hidden">
+                <div class="flex flex-wrap justify-between items-center gap-4 mb-4">
+                    <div>
+                        <h2 class="text-2xl font-bold font-heading">Artículos de caja</h2>
+                        <p class="text-sm text-gray-400">Lo que se vende en el mostrador. No aparece en la página web.</p>
+                    </div>
+                    <div class="flex flex-wrap gap-2">
+                        <button class="px-4 py-2 rounded-lg font-bold text-sm transition-colors bg-gray-800 hover:bg-gray-700" onclick="cargarVarios()">Cargar varios</button>
+                        <button class="px-4 py-2 rounded-lg font-bold text-sm transition-colors bg-cyan-700 hover:bg-cyan-600" onclick="nuevoArticulo()">Agregar artículo</button>
+                    </div>
+                </div>
+                <div class="flex flex-wrap items-center gap-3 mb-4">
+                    <input id="art-buscar" type="search" placeholder="Buscar por nombre o código" aria-label="Buscar artículo" class="bg-gray-900 border border-gray-700 rounded-lg px-3 py-2 text-white flex-1 min-w-[200px]">
+                    <select id="art-filtro" aria-label="Filtrar" class="bg-gray-900 border border-gray-700 rounded-lg px-3 py-2 text-white">
+                        <option value="">Todos</option><option value="producto">Productos</option><option value="servicio">Servicios</option><option value="nevera">Nevera</option><option value="pocos">Por reponer</option><option value="ocultos">Ocultos</option>
+                    </select>
+                    <span id="art-resumen" class="text-sm text-gray-400"></span>
                 </div>
                 <div class="bg-gray-900 border border-gray-800 rounded-xl overflow-x-auto">
-                    <table class="w-full text-left text-sm text-gray-400">
-                        <thead class="bg-gray-800 text-xs uppercase font-bold text-gray-300">
-                            <tr>
-                                <th class="px-6 py-3">Fecha</th>
-                                <th class="px-6 py-3">Vendedor</th>
-                                <th class="px-6 py-3">Artículos</th>
-                                <th class="px-6 py-3">Pago</th>
-                                <th class="px-6 py-3">Total</th>
-                            </tr>
-                        </thead>
-                        <tbody id="ventas-list" class="divide-y divide-gray-800">
-                            <tr><td colspan="5" class="text-center py-10 text-gray-500">Cargando ventas...</td></tr>
-                        </tbody>
+                    <table class="w-full text-left text-sm text-gray-300">
+                        <thead class="bg-gray-800 text-xs text-gray-200"><tr><th class="px-4 py-3">Artículo</th><th class="px-4 py-3">Tipo</th><th class="px-4 py-3">Precio</th><th class="px-4 py-3">Existencias</th><th class="px-4 py-3"></th></tr></thead>
+                        <tbody id="articulos-list" class="divide-y divide-gray-800"><tr><td colspan="5" class="text-center py-10 text-gray-400">Cargando artículos...</td></tr></tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Pestaña: Ventas y cierres -->
+            <div id="tab-ventas" class="tab-content hidden">
+                <div class="flex flex-wrap justify-between items-center gap-4 mb-4">
+                    <h2 class="text-2xl font-bold font-heading">Ventas y cierres</h2>
+                    <div class="flex flex-wrap items-center gap-2 text-sm">
+                        <button id="ven-hoy" class="px-4 py-2 rounded-lg font-bold text-sm transition-colors bg-gray-800 hover:bg-gray-700">Hoy</button>
+                        <button id="ven-mes" class="px-4 py-2 rounded-lg font-bold text-sm transition-colors bg-gray-800 hover:bg-gray-700">Este mes</button>
+                        <label>Desde <input type="date" id="ven-desde" class="bg-gray-900 border border-gray-700 rounded-lg px-3 py-2 text-white" style="color-scheme:dark"></label>
+                        <label>Hasta <input type="date" id="ven-hasta" class="bg-gray-900 border border-gray-700 rounded-lg px-3 py-2 text-white" style="color-scheme:dark"></label>
+                        <button id="ven-exportar" class="px-4 py-2 rounded-lg font-bold text-sm transition-colors bg-green-700 hover:bg-green-600">Descargar para Excel</button>
+                    </div>
+                </div>
+                <div id="ventas-totales" class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-6"></div>
+                <div class="bg-gray-900 border border-gray-800 rounded-xl overflow-x-auto">
+                    <table class="w-full text-left text-sm text-gray-300">
+                        <thead class="bg-gray-800 text-xs text-gray-200"><tr><th class="px-4 py-3">Fecha</th><th class="px-4 py-3">Cajero</th><th class="px-4 py-3">Artículos</th><th class="px-4 py-3">Pago</th><th class="px-4 py-3">Total</th><th class="px-4 py-3"></th></tr></thead>
+                        <tbody id="ventas-list" class="divide-y divide-gray-800"><tr><td colspan="6" class="text-center py-10 text-gray-400">Cargando ventas...</td></tr></tbody>
+                    </table>
+                </div>
+                <h3 class="text-lg font-bold mt-8 mb-3">Entradas y salidas de dinero</h3>
+                <div class="bg-gray-900 border border-gray-800 rounded-xl overflow-x-auto">
+                    <table class="w-full text-left text-sm text-gray-300">
+                        <thead class="bg-gray-800 text-xs text-gray-200"><tr><th class="px-4 py-3">Fecha</th><th class="px-4 py-3">Cajero</th><th class="px-4 py-3">Motivo</th><th class="px-4 py-3">Valor</th></tr></thead>
+                        <tbody id="movimientos-list" class="divide-y divide-gray-800"><tr><td colspan="4" class="text-center py-10 text-gray-400">Cargando...</td></tr></tbody>
+                    </table>
+                </div>
+                <h3 class="text-lg font-bold mt-8 mb-3">Últimos cierres de caja</h3>
+                <div class="bg-gray-900 border border-gray-800 rounded-xl overflow-x-auto">
+                    <table class="w-full text-left text-sm text-gray-300">
+                        <thead class="bg-gray-800 text-xs text-gray-200"><tr><th class="px-4 py-3">Apertura</th><th class="px-4 py-3">Cierre</th><th class="px-4 py-3">Dinero al abrir</th><th class="px-4 py-3">Ventas</th><th class="px-4 py-3">Efectivo contado</th><th class="px-4 py-3">Resultado</th></tr></thead>
+                        <tbody id="turnos-list" class="divide-y divide-gray-800"><tr><td colspan="6" class="text-center py-10 text-gray-400">Cargando...</td></tr></tbody>
                     </table>
                 </div>
             </div>
@@ -583,6 +629,56 @@
         </div>
     </div>
 
+    <!-- Modal Artículo de caja -->
+    <div id="modal-articulo" class="fixed inset-0 bg-black/80 z-[100] hidden flex items-center justify-center p-4">
+        <div class="bg-gray-900 border border-gray-800 rounded-2xl w-full max-w-lg p-6">
+            <h3 class="text-xl font-bold mb-4 font-heading" id="modal-articulo-title">Agregar artículo</h3>
+            <form id="form-articulo" class="flex flex-col gap-4">
+                <input type="hidden" id="articulo-id">
+                <div><label class="text-sm text-gray-300 mb-1 block" for="articulo-nombre">Nombre</label><input id="articulo-nombre" maxlength="80" required placeholder="Ej.: Fotocopia blanco y negro" class="w-full bg-gray-800 border border-gray-700 rounded-lg px-4 py-2 text-white"></div>
+                <div class="grid grid-cols-2 gap-4">
+                    <div><label class="text-sm text-gray-300 mb-1 block" for="articulo-tipo">Tipo</label><select id="articulo-tipo" class="w-full bg-gray-800 border border-gray-700 rounded-lg px-4 py-2 text-white"><option value="servicio">Servicio</option><option value="producto">Producto</option><option value="nevera">Nevera</option></select></div>
+                    <div><label class="text-sm text-gray-300 mb-1 block" for="articulo-precio">Precio</label><input type="number" id="articulo-precio" min="0" step="1" placeholder="Ej.: 200" class="w-full bg-gray-800 border border-gray-700 rounded-lg px-4 py-2 text-white"></div>
+                </div>
+                <label class="flex items-center gap-3 text-sm"><input type="checkbox" id="articulo-libre" class="w-5 h-5"> El precio cambia en cada venta (el cajero lo escribe)</label>
+                <label class="flex items-center gap-3 text-sm"><input type="checkbox" id="articulo-favorito" class="w-5 h-5"> Se vende mucho: mostrarlo de primero</label>
+                <label class="flex items-center gap-3 text-sm"><input type="checkbox" id="articulo-controla" class="w-5 h-5"> Llevar existencias</label>
+                <div id="articulo-stock-campos" class="grid grid-cols-2 gap-4 hidden">
+                    <div><label class="text-sm text-gray-300 mb-1 block" for="articulo-stock">Cuántos hay</label><input type="number" id="articulo-stock" step="any" class="w-full bg-gray-800 border border-gray-700 rounded-lg px-4 py-2 text-white"></div>
+                    <div><label class="text-sm text-gray-300 mb-1 block" for="articulo-minimo">Avisar cuando queden</label><input type="number" id="articulo-minimo" min="0" step="any" class="w-full bg-gray-800 border border-gray-700 rounded-lg px-4 py-2 text-white"></div>
+                </div>
+                <div class="grid grid-cols-2 gap-4">
+                    <div><label class="text-sm text-gray-300 mb-1 block" for="articulo-unidad">Se vende por (opcional)</label><input id="articulo-unidad" maxlength="20" placeholder="hoja, metro..." class="w-full bg-gray-800 border border-gray-700 rounded-lg px-4 py-2 text-white"></div>
+                    <div><label class="text-sm text-gray-300 mb-1 block" for="articulo-codigo">Código de barras (opcional)</label><input id="articulo-codigo" maxlength="40" autocomplete="off" class="w-full bg-gray-800 border border-gray-700 rounded-lg px-4 py-2 text-white"></div>
+                </div>
+                <div class="flex justify-end gap-2 mt-2">
+                    <button type="button" class="px-4 py-2 text-gray-300 hover:text-white" onclick="closeModal('articulo')">Cancelar</button>
+                    <button type="submit" id="btn-save-articulo" class="px-4 py-2 rounded-lg font-bold text-sm transition-colors bg-cyan-700 hover:bg-cyan-600">Guardar</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Modal Cargar varios -->
+    <div id="modal-articulos-lote" class="fixed inset-0 bg-black/80 z-[100] hidden flex items-center justify-center p-4">
+        <div class="bg-gray-900 border border-gray-800 rounded-2xl w-full max-w-2xl p-6">
+            <h3 class="text-xl font-bold mb-2 font-heading" id="modal-articulos-lote-title">Cargar varios artículos</h3>
+            <p class="text-sm text-gray-300 mb-4">Copia las columnas desde Excel y pégalas aquí, o escribe un artículo por línea separando con punto y coma:<br><strong>nombre ; precio ; tipo ; existencias ; código</strong>. Solo el nombre es obligatorio. Sin precio, el cajero lo escribe al vender.</p>
+            <form id="form-articulos-lote" class="flex flex-col gap-4">
+                <textarea id="lote-texto" rows="10" aria-label="Lista de artículos" placeholder="Fotocopia blanco y negro ; 200 ; servicio&#10;Gaseosa 400 ml ; 3500 ; nevera ; 24&#10;Cuaderno ; 5000 ; producto ; 10" class="w-full bg-gray-800 border border-gray-700 rounded-lg px-4 py-2 text-white font-mono text-sm"></textarea>
+                <div class="flex flex-wrap items-center gap-3 text-sm">
+                    <label>Si no dice el tipo, es <select id="lote-tipo" class="bg-gray-900 border border-gray-700 rounded-lg px-3 py-2 text-white"><option value="producto">Producto</option><option value="servicio">Servicio</option><option value="nevera">Nevera</option></select></label>
+                    <button type="button" id="lote-ejemplo" class="px-4 py-2 rounded-lg font-bold text-sm transition-colors bg-gray-800 hover:bg-gray-700">Usar lista de servicios comunes</button>
+                </div>
+                <p id="lote-resumen" role="status" class="text-sm text-cyan-300"></p>
+                <div class="flex justify-end gap-2">
+                    <button type="button" class="px-4 py-2 text-gray-300 hover:text-white" onclick="closeModal('articulos-lote')">Cancelar</button>
+                    <button type="submit" id="btn-save-articulos-lote" class="px-4 py-2 rounded-lg font-bold text-sm transition-colors bg-cyan-700 hover:bg-cyan-600 disabled:opacity-50">Agregar a la caja</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
     <!-- Scripts de Interfaz -->
     <script>
         lucide.createIcons();
@@ -606,6 +702,8 @@
             'servicio': ['Agregar Servicio', 'Editar Servicio'],
             'galeria': ['Subir Foto a la Galería', 'Subir Foto a la Galería'],
             'catalogo': ['Añadir al Catálogo', 'Editar Artículo'],
+            'articulo': ['Agregar artículo', 'Editar artículo'],
+            'articulos-lote': ['Cargar varios artículos', 'Cargar varios artículos'],
             'pos-usuario': ['Crear Usuario POS', 'Editar Usuario POS'],
             'tv': ['Enviar a Pantalla TV', 'Enviar a Pantalla TV']
         };
@@ -634,6 +732,7 @@
     </script>
 
     <!-- Conexión con Firebase y Lógica del Panel -->
-    <script defer src="admin.js?v=2.2"></script>
+    <script defer src="caja-admin.js?v=1.0"></script>
+    <script defer src="admin.js?v=2.3"></script>
 </body>
 </html>

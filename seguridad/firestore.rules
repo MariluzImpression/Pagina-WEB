@@ -57,20 +57,107 @@ service cloud.firestore {
       allow list: if esCaja() && request.query.limit <= 1;
     }
 
-    // La caja registra ventas, pero no las lee, corrige ni borra.
-    match /ventas/{id} {
+    // Artículos que solo se venden en la caja; no salen en la página web.
+    match /pos_articulos/{id} {
+      allow read: if esAdmin() || esCaja();
+      allow create, delete: if esAdmin();
+      allow update: if esAdmin() || (esCaja() && soloDescuentaStock());
+    }
+
+    // caja_estado/actual guarda el id del turno abierto, o null si la caja está cerrada.
+    // La caja solo lee y escribe lo que pertenece a ese turno: al cerrarlo deja de verlo.
+    function rutaEstado() {
+      return /databases/$(database)/documents/caja_estado/actual;
+    }
+    function rutaTurno(id) {
+      return /databases/$(database)/documents/caja_turnos/$(id);
+    }
+    function esTurnoAbierto(id) {
+      return id is string && id == get(rutaEstado()).data.turno_id;
+    }
+
+    match /caja_estado/actual {
+      allow read: if esAdmin() || esCaja();
+      allow write: if esAdmin();
+      allow create: if esCaja() && abreTurno();
+      allow update: if esCaja()
+        && ((resource.data.turno_id == null && abreTurno())
+          || (resource.data.turno_id != null && cierraTurno()));
+
+      function abreTurno() {
+        return request.resource.data.keys().hasOnly(['turno_id'])
+          && request.resource.data.turno_id is string
+          && !exists(rutaTurno(request.resource.data.turno_id))
+          && getAfter(rutaTurno(request.resource.data.turno_id)).data.estado == 'abierto';
+      }
+      function cierraTurno() {
+        return request.resource.data.keys().hasOnly(['turno_id'])
+          && request.resource.data.turno_id == null
+          && getAfter(rutaTurno(resource.data.turno_id)).data.estado == 'cerrado';
+      }
+    }
+
+    match /caja_turnos/{id} {
       allow read: if esAdmin();
+      allow get: if esCaja() && esTurnoAbierto(id);
       allow create: if esCaja()
         && request.resource.data.keys().hasOnly(
-          ['vendedor_id', 'vendedor_nombre', 'total', 'metodo_pago', 'articulos', 'timestamp'])
+          ['estado', 'base', 'abierto_por', 'abierto_por_id', 'abierto_en'])
+        && request.resource.data.estado == 'abierto'
+        && request.resource.data.base is number && request.resource.data.base >= 0
+        && request.resource.data.abierto_por is string
+        && request.resource.data.abierto_en == request.time
+        && getAfter(rutaEstado()).data.turno_id == id;
+      allow update: if esCaja()
+        && resource.data.estado == 'abierto'
+        && request.resource.data.estado == 'cerrado'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(
+          ['estado', 'cerrado_por', 'cerrado_por_id', 'cerrado_en',
+           'contado', 'esperado', 'diferencia', 'resumen', 'nota'])
+        && request.resource.data.contado is number
+        && request.resource.data.esperado is number
+        && request.resource.data.cerrado_en == request.time
+        && getAfter(rutaEstado()).data.turno_id == null;
+    }
+
+    // Dinero que entra o sale del cajón sin ser una venta.
+    match /caja_movimientos/{id} {
+      allow read: if esAdmin() || (esCaja() && esTurnoAbierto(resource.data.turno_id));
+      allow create: if esCaja()
+        && request.resource.data.keys().hasOnly(
+          ['turno_id', 'tipo', 'monto', 'motivo', 'vendedor_id', 'vendedor_nombre', 'timestamp'])
+        && esTurnoAbierto(request.resource.data.turno_id)
+        && request.resource.data.tipo in ['entrada', 'salida']
+        && request.resource.data.monto is number && request.resource.data.monto > 0
+        && request.resource.data.motivo is string && request.resource.data.motivo.size() > 0
+        && request.resource.data.vendedor_nombre is string
+        && request.resource.data.timestamp == request.time;
+    }
+
+    // La caja registra ventas y ve las del turno abierto. No las corrige ni borra.
+    // El administrador solo puede anularlas: nadie cambia importes ni borra ventas.
+    match /ventas/{id} {
+      allow read: if esAdmin() || (esCaja() && esTurnoAbierto(resource.data.turno_id));
+      allow create: if esCaja()
+        && request.resource.data.keys().hasOnly(
+          ['turno_id', 'vendedor_id', 'vendedor_nombre', 'total', 'metodo_pago', 'pagos',
+           'recibido', 'nota', 'articulos', 'fecha_equipo', 'timestamp'])
+        && esTurnoAbierto(request.resource.data.turno_id)
         && request.resource.data.vendedor_id is string
         && request.resource.data.vendedor_nombre is string
         && request.resource.data.total is number
         && request.resource.data.total >= 0
-        && request.resource.data.metodo_pago in ['Efectivo', 'Transferencia', 'Tarjeta', 'Otro']
+        && request.resource.data.metodo_pago in
+          ['Efectivo', 'Nequi', 'Transferencia', 'Tarjeta', 'Mixto']
+        && request.resource.data.pagos is map
         && request.resource.data.articulos is list
         && request.resource.data.articulos.size() > 0
         && request.resource.data.timestamp == request.time;
+      allow update: if esAdmin()
+        && !('anulada' in resource.data)
+        && request.resource.data.anulada == true
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(
+          ['anulada', 'motivo_anulacion', 'anulada_en']);
     }
 
     match /config/{id} {

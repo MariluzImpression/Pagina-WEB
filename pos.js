@@ -1,9 +1,8 @@
 // ============================================================
-// POS.JS — Punto de Venta de IMPRESSION Corporativo
-// Versión: 3.2 — El equipo inicia sesión en Firebase antes de aceptar el PIN
+// POS.JS — Caja de IMPRESSION
+// Versión: 4.0 — Artículos de caja, cobro guiado y turno con arqueo
 // ============================================================
 
-// --- Configuración de Firebase ---
 const firebaseConfig = {
     apiKey: "AIzaSyCpgNwZmq3rgC6ED9DZwWSRv9_DUxV3K-Y",
     authDomain: "impression-web-82c33.firebaseapp.com",
@@ -13,727 +12,875 @@ const firebaseConfig = {
     appId: "1:622168477796:web:2945f0a90ce92bdd4ecf71"
 };
 
-// Inicializar Firebase inmediatamente (los scripts ya cargaron antes que este archivo)
 // La app lleva nombre propio para que la sesión de la caja no cierre la del panel
 // de administración cuando ambos se usan en el mismo navegador.
-let db;
-let auth;
-try {
-    const appCaja = firebase.initializeApp(firebaseConfig, 'caja');
-    db = appCaja.firestore();
-    auth = appCaja.auth();
-} catch (e) {
-    console.error("Error inicializando Firebase en POS:", e);
-    alert("Error de conexión con la base de datos. Recarga la página.");
-}
+const appCaja = firebase.initializeApp(firebaseConfig, 'caja');
+const db = appCaja.firestore();
+const auth = appCaja.auth();
+// Guarda las ventas en el equipo si se cae el internet y las envía al volver.
+db.enablePersistence({ synchronizeTabs: true }).catch(e => console.warn("Sin copia local:", e.code));
 
-// --- Mensajes motivacionales (cambian automáticamente cada semana) ---
-const MENSAJES_MOTIVADORES = [
-    "¡Hoy es un gran día para impresionar! 🎯",
-    "Tu energía mueve el negocio. ¡A vender! 💪",
-    "Cada cliente que atiendes es una oportunidad de brillar. ✨",
-    "Sonríe, eres la primera cara de IMPRESSION. 😊",
-    "Los grandes días empiezan con mucha actitud. 🚀",
-    "¡Tu trabajo hace la diferencia! Que fluya la caja. 💰",
-    "Atención y amabilidad son nuestros mejores productos. 🌟",
-    "¡Esta semana va a ser increíble! Tú puedes con todo. 🏆",
-    "La calidad empieza desde el mostrador. ¡Dale con todo! 🔥",
-    "Eres parte del equipo más creativo de Saravena. 🎨",
-    "Un cliente bien atendido siempre vuelve. ¡Tú lo sabes! 💡",
-    "¡Buenos días, campeón/a! La caja te espera. ☀️"
-];
-
-function getMensajeSemanal() {
-    // Calcula la semana del año para rotar los mensajes
-    const now = new Date();
-    const startOfYear = new Date(now.getFullYear(), 0, 1);
-    const weekNumber = Math.floor((now - startOfYear) / (7 * 24 * 60 * 60 * 1000));
-    return MENSAJES_MOTIVADORES[weekNumber % MENSAJES_MOTIVADORES.length];
-}
+const ahoraServidor = () => firebase.firestore.FieldValue.serverTimestamp();
+const estadoRef = db.collection('caja_estado').doc('actual');
 
 // --- Utilidades ---
-function escapeHTML(str) {
-    if (str === null || str === undefined) return '';
-    return str.toString().replace(/[&<>'"]/g, tag => ({
-        '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;'
-    }[tag] || tag));
-}
-
-function fmt(num) {
-    return Number(num || 0).toLocaleString('es-CO');
-}
-
-// --- Variables Globales ---
-let loggedUser = null;
-let allInventory = [];
-let cart = [];
-let lastSale = null;
-let searchTimeout = null;
-let isLoginInProgress = false;
-let currentTab = 'todos';
-
-// Protección contra fuerza bruta
-let pinFailures = 0;
-const MAX_PIN_FAILURES = 5;
-let pinLockUntil = 0;
-
-// --- Utilidad de elementos DOM ---
 const getEl = (id) => document.getElementById(id);
+const fmt = (n) => Number(n || 0).toLocaleString('es-CO');
+const pesos = (n) => (n < 0 ? '-$' : '$') + fmt(Math.abs(n || 0));
+const leerDinero = (input) => Number(input.value.replace(/\D/g, ''));
+const redondear = (n) => Math.round(n * 100) / 100;
+const codigoVenta = (id) => id.slice(0, 6).toUpperCase();
+// Para buscar sin importar tildes ni mayúsculas
+const normal = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
 
-// ============================================================
-// 1. LÓGICA DE LOGIN CON PIN
-// ============================================================
-function showLoginError(msg) {
-    const el = getEl('login-error');
-    if (!el) return;
-    el.innerText = msg;
-    el.classList.remove('hidden');
-    // Animación de error
-    const panel = getEl('pin-panel');
-    if (panel) {
-        panel.classList.add('shake-error');
-        setTimeout(() => panel.classList.remove('shake-error'), 500);
-    }
+function escapeHTML(str) {
+    return String(str ?? '').replace(/[&<>'"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' }[c]));
 }
 
-function mostrarErrorEquipo(msg) {
-    const el = getEl('device-error');
-    el.innerText = msg;
-    el.classList.toggle('hidden', !msg);
+function conLimite(promesa, ms) {
+    return Promise.race([promesa, new Promise((_, no) => setTimeout(() => no(new Error('tiempo')), ms))]);
 }
+
+let toastTimer;
+function avisar(msg, ms = 3000) {
+    const t = getEl('toast');
+    t.innerText = msg;
+    // popover lo deja por encima de las ventanas abiertas
+    if (t.hidePopover) { if (t.matches(':popover-open')) t.hidePopover(); t.showPopover(); }
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => t.hidePopover && t.matches(':popover-open') && t.hidePopover(), ms);
+}
+
+function errorEn(dlg, msg) { dlg.querySelector('.error').innerText = msg || ''; }
+
+function abrirVentana(id) {
+    const dlg = getEl(id);
+    const form = dlg.querySelector('form');
+    if (form) { form.reset(); errorEn(dlg); }
+    if (!dlg.open) dlg.showModal();
+    return dlg;
+}
+
+// Evita registros dobles por doble clic mientras se guarda
+async function conBoton(btn, texto, tarea) {
+    if (btn.disabled) return;
+    const original = btn.innerText;
+    btn.disabled = true;
+    btn.innerText = texto;
+    try { return await tarea(); } finally { btn.disabled = false; btn.innerText = original; }
+}
+
+// --- Estado ---
+let loggedUser = null;
+let articulos = { pos_articulos: [], productos: [], catalogo: [] };
+let cargadas = new Set();
+let cart = [];
+let turno = null;          // { id, base, abierto_en, abierto_por }
+let turnoId;               // undefined: cargando, null: caja cerrada
+let lastSale = null;
+let currentTab = 'todos';
+let pendientes = 0;        // ventas y movimientos por enviar
+let escuchas = [];
+let itemEnCurso = null;
+
+// ============================================================
+// 1. ACCESO: EQUIPO Y PIN
+// ============================================================
+let pinFailures = 0;
+let pinLockUntil = 0;
+const MAX_PIN_FAILURES = 5;
+
+const MENSAJES = [
+    "¡Hoy es un gran día para impresionar!", "Tu energía mueve el negocio. ¡A vender!",
+    "Cada cliente que atiendes es una oportunidad de brillar.", "Sonríe, eres la primera cara de IMPRESSION.",
+    "Los grandes días empiezan con mucha actitud.", "¡Tu trabajo hace la diferencia!",
+    "Atención y amabilidad son nuestros mejores productos.", "¡Esta semana va a ser increíble!",
+    "La calidad empieza desde el mostrador.", "Eres parte del equipo más creativo de Saravena.",
+    "Un cliente bien atendido siempre vuelve.", "¡La caja te espera!"
+];
 
 // Sin sesión se pide vincular el equipo; con sesión se pide el PIN del cajero.
 function mostrarAcceso(usuario) {
-    getEl('device-panel').classList.toggle('hidden', !!usuario);
-    getEl('pin-panel').classList.toggle('hidden', !usuario);
-    getEl('login-subtitle').innerText = usuario
-        ? 'Ingresa tu PIN de vendedor'
-        : 'Vincula este equipo con la cuenta de la caja';
-    if (!usuario && loggedUser) cerrarTurno();
+    getEl('form-device').hidden = !!usuario;
+    getEl('pin-panel').hidden = !usuario;
+    getEl('login-subtitle').innerText = usuario ? 'Escribe tu PIN' : 'Vincula este equipo con la cuenta de la caja';
+    if (!usuario && loggedUser) salir();
+    if (usuario) getEl('pin-display').focus();
 }
 
 async function vincularEquipo(e) {
     e.preventDefault();
-    const btn = getEl('btn-device');
     const clave = getEl('device-password');
-    mostrarErrorEquipo('');
-    btn.disabled = true;
-    btn.innerText = 'Vinculando...';
-    try {
-        await auth.signInWithEmailAndPassword(getEl('device-email').value.trim(), clave.value);
-        getEl('login-error').classList.add('hidden');
-    } catch (error) {
-        console.error("Error al vincular el equipo:", error.code);
-        const mensajes = {
-            'auth/network-request-failed': 'Sin conexión. Verifica el internet.',
-            'auth/too-many-requests': 'Demasiados intentos. Espera unos minutos.',
-            'auth/user-disabled': 'La cuenta de la caja está desactivada.'
-        };
-        mostrarErrorEquipo(mensajes[error.code] || 'Correo o contraseña incorrectos.');
-    } finally {
-        clave.value = '';
-        btn.disabled = false;
-        btn.innerText = 'Vincular este equipo';
-    }
-}
-
-function desvincularEquipo() {
-    if (!confirm("Para volver a usar la caja aquí necesitarás el correo y la contraseña. ¿Desvincular este equipo?")) return;
-    auth.signOut();
+    getEl('device-error').innerText = '';
+    await conBoton(getEl('btn-device'), 'Vinculando...', async () => {
+        try {
+            await auth.signInWithEmailAndPassword(getEl('device-email').value.trim(), clave.value);
+        } catch (error) {
+            console.error("Error al vincular el equipo:", error.code);
+            getEl('device-error').innerText = {
+                'auth/network-request-failed': 'Sin conexión. Verifica el internet.',
+                'auth/too-many-requests': 'Demasiados intentos. Espera unos minutos.',
+                'auth/user-disabled': 'La cuenta de la caja está desactivada.'
+            }[error.code] || 'Correo o contraseña incorrectos.';
+        } finally { clave.value = ''; }
+    });
 }
 
 async function loginPin(e) {
-    if (e) e.preventDefault();
-    if (isLoginInProgress) return;
-    
-    const pinInput = getEl('pin-display');
-    const enteredPin = pinInput ? pinInput.value.trim() : "";
-
-    if (enteredPin.length < 4) {
-        showLoginError("El PIN debe tener mínimo 4 dígitos.");
-        return;
-    }
-
-    // Verificar bloqueo
+    e.preventDefault();
+    const input = getEl('pin-display');
+    const error = getEl('login-error');
+    const pin = input.value.trim();
+    if (pin.length < 4) { error.innerText = "El PIN tiene mínimo 4 números."; return; }
     if (Date.now() < pinLockUntil) {
-        const secsLeft = Math.ceil((pinLockUntil - Date.now()) / 1000);
-        showLoginError(`Demasiados intentos. Espera ${secsLeft}s.`);
+        error.innerText = `Demasiados intentos. Espera ${Math.ceil((pinLockUntil - Date.now()) / 1000)} segundos.`;
         return;
     }
-
-    isLoginInProgress = true;
-    const loginBtn = getEl('btn-login-pin');
-    if (loginBtn) loginBtn.innerHTML = '<span style="font-size:1rem">...</span>';
-
-    try {
-        const snapshot = await db.collection("pos_users")
-            .where("pin", "==", enteredPin)
-            .limit(1)
-            .get();
-
-        if (snapshot.empty) {
-            pinFailures++;
-            if (pinFailures >= MAX_PIN_FAILURES) {
+    error.innerText = '';
+    await conBoton(getEl('btn-login-pin'), 'Revisando...', async () => {
+        try {
+            const snap = await db.collection("pos_users").where("pin", "==", pin).limit(1).get();
+            if (!snap.empty) {
+                pinFailures = 0;
+                loggedUser = { id: snap.docs[0].id, nombre: snap.docs[0].data().nombre || 'Cajero' };
+                entrar();
+            } else if (snap.metadata.fromCache) {
+                error.innerText = "Sin conexión. Verifica el internet.";
+            } else if (++pinFailures >= MAX_PIN_FAILURES) {
                 pinLockUntil = Date.now() + 60_000;
                 pinFailures = 0;
-                showLoginError("Demasiados intentos. Bloqueado por 60 segundos.");
+                error.innerText = "Demasiados intentos. Espera 60 segundos.";
             } else {
-                showLoginError(`PIN incorrecto. (${pinFailures}/${MAX_PIN_FAILURES})`);
+                error.innerText = `PIN incorrecto (${pinFailures} de ${MAX_PIN_FAILURES}).`;
             }
-            if (pinInput) pinInput.value = "";
-        } else {
-            // ✅ Login exitoso
-            pinFailures = 0;
-            pinLockUntil = 0;
-            loggedUser = { id: snapshot.docs[0].id, ...snapshot.docs[0].data() };
-
-            mostrarBienvenida(loggedUser.nombre);
-        }
-    } catch (error) {
-        console.error("Error al verificar PIN:", error);
-        showLoginError(error.code === 'permission-denied'
-            ? "Este equipo no tiene permiso de caja. Avisa al administrador."
-            : "Error de conexión. Verifica el internet.");
-        if (pinInput) pinInput.value = "";
-    } finally {
-        isLoginInProgress = false;
-        if (loginBtn) {
-            loginBtn.innerHTML = '<span class="mr-2">Ingresar</span><i data-lucide="arrow-right" class="w-5 h-5 pointer-events-none"></i>';
-            if (typeof lucide !== 'undefined') lucide.createIcons();
-        }
-    }
+        } catch (err) {
+            console.error("Error al verificar PIN:", err);
+            error.innerText = err.code === 'permission-denied'
+                ? "Este equipo no tiene permiso de caja. Avisa al administrador."
+                : "Error de conexión. Verifica el internet.";
+        } finally { input.value = ''; }
+    });
 }
 
-// ============================================================
-// 2. PANTALLA DE BIENVENIDA
-// ============================================================
-function mostrarBienvenida(nombreCajero) {
-    const overlay = getEl('welcome-overlay');
-    const msgEl = getEl('welcome-message');
-    const nameEl = getEl('welcome-name');
-
-    if (overlay && msgEl && nameEl) {
-        nameEl.innerText = `¡Hola, ${nombreCajero}! 👋`;
-        msgEl.innerText = getMensajeSemanal();
-        overlay.classList.remove('hidden');
-
-        // Ocultar después de 3 segundos y entrar al POS
-        setTimeout(() => {
-            overlay.classList.add('hidden');
-            entrarAlPOS();
-        }, 3000);
-    } else {
-        // Si no hay overlay, entrar directo
-        entrarAlPOS();
-    }
-}
-
-function entrarAlPOS() {
-    getEl('login-screen').classList.add('hidden');
-    getEl('pos-screen').classList.remove('hidden');
+function entrar() {
+    getEl('login-screen').hidden = true;
+    getEl('pos-screen').hidden = false;
     getEl('current-user-name').innerText = loggedUser.nombre;
-    cargarInventario();
+    cart = cuentaGuardada();
+    renderCart();
+    renderGrid();
+    escucharDatos();
+    avisar(`¡Hola, ${loggedUser.nombre}! ${MENSAJES[Math.floor(Date.now() / 6048e5) % MENSAJES.length]}`);
+    getEl('search-input').focus();
 }
 
-function logoutPos() {
-    if (!confirm("¿Seguro deseas cerrar la caja?")) return;
-    cerrarTurno();
-}
-
-function cerrarTurno() {
-    loggedUser = null;
+// Sale al PIN. El turno sigue abierto para el siguiente cajero.
+function salir() {
+    escuchas.forEach(parar => parar());
+    escuchas = [];
+    cargadas = new Set();
+    loggedUser = turno = lastSale = null;
+    turnoId = undefined;
     cart = [];
-    lastSale = null;
-    renderCartUI();
-    getEl('login-screen').classList.remove('hidden');
-    getEl('pos-screen').classList.add('hidden');
-    const pinInput = getEl('pin-display');
-    if (pinInput) pinInput.value = "";
+    document.querySelectorAll('dialog[open]').forEach(d => d.close());
+    getEl('ticket').classList.remove('abierto');
+    getEl('pos-screen').hidden = true;
+    getEl('login-screen').hidden = false;
+    getEl('login-error').innerText = '';
+    getEl('pin-display').focus();
 }
 
-// ============================================================
-// 3. CARGAR INVENTARIO
-// ============================================================
-async function cargarInventario() {
-    productsGrid().innerHTML = '<div class="col-span-full text-center py-20 text-gray-500">Cargando inventario...</div>';
+function cambiarCajero() {
+    if (cart.length && !confirm("La cuenta en curso se borrará. ¿Cambiar de cajero?")) return;
+    cart = [];
+    guardarCuenta();
+    salir();
+}
 
+// La cuenta en curso sobrevive si se recarga la página
+function guardarCuenta() {
+    try { localStorage.setItem('caja_cuenta', JSON.stringify({ cajero: loggedUser?.id, cart })); } catch (e) { /* sin espacio */ }
+}
+function cuentaGuardada() {
     try {
-        const [prodSnap, catSnap] = await Promise.all([
-            db.collection("productos").get(),
-            db.collection("catalogo").get()
-        ]);
-
-        allInventory = [];
-        prodSnap.forEach(doc => allInventory.push({ id: doc.id, collection: 'productos', ...doc.data() }));
-        catSnap.forEach(doc => allInventory.push({ id: doc.id, collection: 'catalogo', ...doc.data() }));
-
-        // Eliminar duplicados por nombre exacto
-        const seen = new Set();
-        allInventory = allInventory.filter(item => {
-            const key = (item.nombre || '').toLowerCase().trim();
-            if (seen.has(key)) return false;
-            seen.add(key);
-            return true;
-        });
-
-        allInventory.sort((a, b) => (a.nombre || '').localeCompare(b.nombre || '', 'es'));
-        filterAndRenderGrid();
-    } catch (error) {
-        console.error("Error cargando inventario:", error);
-        productsGrid().innerHTML = '<div class="col-span-full text-center text-red-500 py-20">Error al cargar inventario.</div>';
-    }
+        const g = JSON.parse(localStorage.getItem('caja_cuenta'));
+        return g && g.cajero === loggedUser.id ? g.cart : [];
+    } catch (e) { return []; }
 }
 
-function filterAndRenderGrid() {
-    const term = (getEl('search-input')?.value || '').trim().toLowerCase();
-    
-    // Categorías relajadas por sinónimos
-    const mapConsumibles = ['consumible', 'consumibles', 'bebida', 'bebidas', 'snack', 'snacks', 'paquete', 'paquetes', 'comida', 'dulce', 'dulces'];
-    const mapOficina = ['oficina', 'papeleria', 'papelería', 'artículo', 'articulo', 'cuaderno', 'lapiz', 'esfero', 'útil', 'utiles', 'útiles'];
-    const mapServicios = ['servicio', 'servicios', 'impresion', 'impresión', 'impresiones', 'plotter', 'copia', 'copias', 'internet', 'cyber'];
+// ============================================================
+// 2. DATOS EN VIVO: ARTÍCULOS Y TURNO
+// ============================================================
+function escucharDatos() {
+    for (const col of ['pos_articulos', 'productos', 'catalogo']) {
+        escuchas.push(db.collection(col).onSnapshot(snap => {
+            articulos[col] = snap.docs.map(d => aArticulo(col, d.id, d.data()));
+            cargadas.add(col);
+            renderGrid();
+        }, error => {
+            console.error(`Error cargando ${col}:`, error);
+            cargadas.add(col);
+            renderGrid();
+            avisar("No se pudieron cargar algunos artículos. Recarga la página.", 6000);
+        }));
+    }
+    escuchas.push(estadoRef.onSnapshot(snap => {
+        // Sin internet y sin copia local no se sabe si hay turno: esperar al servidor
+        if (!snap.exists && snap.metadata.fromCache) return pintarTurno();
+        const id = snap.exists ? snap.data().turno_id : null;
+        if (id === turnoId) return;
+        turnoId = id;
+        turno = null;
+        if (id) cargarTurno(id); else pedirApertura();
+        pintarTurno();
+    }, error => {
+        console.error("Error leyendo la caja:", error);
+        mostrarAviso("No se pudo leer el estado de la caja. Recarga la página.");
+    }));
+}
 
-    const isMatch = (catString, synonyms) => {
-        if (!catString) return false;
-        const str = catString.toLowerCase();
-        return synonyms.some(syn => str.includes(syn));
+function aArticulo(col, id, d) {
+    const web = col !== 'pos_articulos';
+    const stock = d.stock === null || d.stock === undefined || d.stock === '' ? null : Number(d.stock);
+    return {
+        id, coleccion: col, nombre: String(d.nombre || 'Sin nombre').trim(), precio: Number(d.precio) || 0,
+        tipo: web ? 'web' : d.tipo,
+        // En la web los precios son "desde": la caja siempre los confirma
+        libre: web || !!d.precio_libre || !(Number(d.precio) > 0),
+        stock, minimo: Number(d.stock_minimo) || 0, codigo: String(d.codigo || ''), favorito: !!d.favorito,
+        activo: d.activo !== false, origen: d.origen || null, unidad: d.unidad || ''
     };
-
-    let filtered = allInventory;
-
-    // Filtro por Tab
-    if (currentTab === 'consumibles') {
-        filtered = filtered.filter(i => isMatch(i.categoria, mapConsumibles));
-    } else if (currentTab === 'oficina') {
-        filtered = filtered.filter(i => isMatch(i.categoria, mapOficina));
-    } else if (currentTab === 'servicios') {
-        filtered = filtered.filter(i => isMatch(i.categoria, mapServicios));
-    }
-
-    // Filtro por Búsqueda de Texto
-    if (term) {
-        filtered = filtered.filter(item =>
-            (item.nombre || '').toLowerCase().includes(term) ||
-            (item.categoria || '').toLowerCase().includes(term) ||
-            (item.desc || '').toLowerCase().includes(term)
-        );
-    }
-
-    renderGrid(filtered);
 }
 
-function productsGrid() { return getEl('products-grid'); }
-
-function renderGrid(items) {
-    const grid = productsGrid();
-    if (!grid) return;
-
-    if (items.length === 0) {
-        grid.innerHTML = '<div class="col-span-full text-center py-20 text-gray-500">No se encontraron artículos.</div>';
-        return;
-    }
-
-    const fragment = document.createDocumentFragment();
-
-    items.forEach(item => {
-        const sinStock = item.stock !== null && item.stock !== undefined && item.stock <= 0;
-        const tieneStock = item.stock !== null && item.stock !== undefined;
-
-        const card = document.createElement('div');
-        card.className = `bg-gray-900 border border-gray-800 rounded-xl p-2 transition-all select-none flex flex-row items-center gap-3 relative ${
-            sinStock ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer hover:border-cyan-500 hover:-translate-y-1 active:scale-95'
-        }`;
-
-        if (!sinStock) {
-            card.addEventListener('click', () => addToCart(item));
-        }
-
-        const mediaHTML = item.tipo_media === 'video'
-            ? `<video src="${escapeHTML(item.imagen)}" class="w-full h-full object-cover" muted loop autoplay playsinline></video>`
-            : item.imagen
-                ? `<img src="${escapeHTML(item.imagen)}" class="w-full h-full object-cover" alt="${escapeHTML(item.nombre)}" loading="lazy">`
-                : '<div class="w-full h-full flex items-center justify-center text-gray-600"><i data-lucide="image" class="w-6 h-6"></i></div>';
-
-        const stockColor = item.stock > 10 ? 'text-cyan-400' : item.stock > 0 ? 'text-yellow-400' : 'text-red-500';
-        const stockHTML = tieneStock ? `<span class="text-[10px] ${stockColor}">Stock: ${item.stock}</span>` : '';
-
-        card.innerHTML = `
-            <div class="w-14 h-14 shrink-0 bg-gray-800 rounded-lg overflow-hidden flex items-center justify-center">
-                ${mediaHTML}
-            </div>
-            <div class="flex-1 min-w-0">
-                <div class="flex justify-between items-start mb-0.5">
-                    <span class="text-[10px] text-gray-500 uppercase font-bold tracking-wider">${escapeHTML(item.categoria || 'Varios')}</span>
-                    ${stockHTML}
-                </div>
-                <h4 class="font-bold text-sm text-white truncate">${escapeHTML(item.nombre)}</h4>
-                <div class="font-bold text-cyan-400 text-sm mt-0.5">$${fmt(item.precio)}</div>
-            </div>
-            <div class="shrink-0 pl-2 border-l border-gray-800">
-                <button class="w-10 h-10 rounded-lg bg-cyan-900/30 text-cyan-400 flex items-center justify-center hover:bg-cyan-600 hover:text-white transition-colors">
-                    <i data-lucide="plus" class="w-5 h-5 pointer-events-none"></i>
-                </button>
-            </div>
-            ${sinStock ? '<div class="absolute inset-0 rounded-xl bg-black/60 flex items-center justify-center backdrop-blur-[1px]"><span class="bg-red-900 text-red-300 text-xs font-bold px-3 py-1.5 rounded-lg shadow-lg">SIN STOCK</span></div>' : ''}
-        `;
-        fragment.appendChild(card);
-    });
-
-    grid.innerHTML = '';
-    grid.appendChild(fragment);
-    if (typeof lucide !== 'undefined') lucide.createIcons();
-}
-
-// ============================================================
-// 4. CARRITO
-// ============================================================
-// Existencias que aún se pueden agregar. Infinity si el artículo no controla stock.
-function stockDisponible(invItem) {
-    if (!invItem || invItem.stock === null || invItem.stock === undefined) return Infinity;
-    return Number(invItem.stock) || 0;
-}
-
-function buscarEnInventario(ref) {
-    return allInventory.find(i => i.id === ref.id && i.collection === ref.collection);
-}
-
-function moverStockVisible(ref, delta) {
-    const invItem = buscarEnInventario(ref);
-    if (stockDisponible(invItem) === Infinity) return;
-    invItem.stock = Number(invItem.stock) + delta;
-    filterAndRenderGrid();
-}
-
-function addToCart(item) {
-    if (stockDisponible(buscarEnInventario(item)) <= 0) return;
-    const existing = cart.find(c => c.id === item.id && c.collection === item.collection);
-    if (existing) {
-        existing.qty++;
-    } else {
-        cart.push({
-            id: item.id,
-            collection: item.collection,
-            nombre: item.nombre,
-            precio: Number(item.precio) || 0,
-            qty: 1
-        });
-    }
-    // Reflejo visual inmediato del stock
-    moverStockVisible(item, -1);
-    renderCartUI();
-}
-
-function updateCartQty(index, delta) {
-    if (!cart[index]) return;
-    const cartItem = cart[index];
-
-    if (delta > 0 && stockDisponible(buscarEnInventario(cartItem)) < delta) {
-        alert(`No hay más existencias de "${cartItem.nombre}".`);
-        return;
-    }
-    moverStockVisible(cartItem, -delta);
-
-    cart[index].qty += delta;
-    if (cart[index].qty <= 0) cart.splice(index, 1);
-    renderCartUI();
-}
-
-function renderCartUI() {
-    const container = getEl('cart-items');
-    const subtotalEl = getEl('cart-subtotal');
-    const totalEl = getEl('cart-total');
-    const btnCheckout = getEl('btn-checkout');
-    if (!container) return;
-
-    if (cart.length === 0) {
-        container.innerHTML = `
-            <div class="h-full flex flex-col items-center justify-center text-gray-600 gap-3">
-                <i data-lucide="shopping-bag" class="w-12 h-12 opacity-40"></i>
-                <p class="text-sm">El ticket está vacío</p>
-            </div>`;
-        if (subtotalEl) subtotalEl.innerText = '$0';
-        if (totalEl) totalEl.innerText = '$0';
-        if (btnCheckout) btnCheckout.disabled = true;
-        if (typeof lucide !== 'undefined') lucide.createIcons();
-        return;
-    }
-
-    const fragment = document.createDocumentFragment();
-    let total = 0;
-
-    cart.forEach((item, index) => {
-        const itemTotal = item.precio * item.qty;
-        total += itemTotal;
-
-        const row = document.createElement('div');
-        row.className = "bg-gray-800 rounded-lg p-3 mb-2 flex justify-between items-center border border-gray-700/50 gap-2";
-        row.innerHTML = `
-            <div class="flex-1 min-w-0">
-                <h5 class="text-sm font-bold text-white truncate">${escapeHTML(item.nombre)}</h5>
-                <p class="text-xs text-gray-400">$${fmt(item.precio)} c/u</p>
-            </div>
-            <div class="flex items-center gap-2 shrink-0">
-                <div class="flex items-center bg-gray-900 rounded-lg border border-gray-700">
-                    <button class="w-8 h-8 flex items-center justify-center text-gray-400 hover:text-red-400 transition-colors" data-index="${index}" data-delta="-1">
-                        <i data-lucide="minus" class="w-3 h-3 pointer-events-none"></i>
-                    </button>
-                    <span class="w-6 text-center text-sm font-bold text-white">${item.qty}</span>
-                    <button class="w-8 h-8 flex items-center justify-center text-gray-400 hover:text-cyan-400 transition-colors" data-index="${index}" data-delta="1">
-                        <i data-lucide="plus" class="w-3 h-3 pointer-events-none"></i>
-                    </button>
-                </div>
-                <span class="w-20 text-right font-bold text-cyan-400 text-sm">$${fmt(itemTotal)}</span>
-            </div>`;
-        fragment.appendChild(row);
-    });
-
-    container.innerHTML = '';
-    container.appendChild(fragment);
-
-    container.querySelectorAll('button[data-delta]').forEach(btn => {
-        btn.addEventListener('click', () => {
-            updateCartQty(Number(btn.dataset.index), Number(btn.dataset.delta));
-        });
-    });
-
-    if (subtotalEl) subtotalEl.innerText = '$' + fmt(total);
-    if (totalEl) totalEl.innerText = '$' + fmt(total);
-    if (typeof lucide !== 'undefined') lucide.createIcons();
-    updateCheckoutState();
-}
-
-function updateCheckoutState() {
-    const paymentSelector = getEl('payment-method');
-    const amountReceived = getEl('amount-received');
-    const changeDue = getEl('change-due');
-    const btnCheckout = getEl('btn-checkout');
-    
-    if (!btnCheckout) return;
-
-    let total = cart.reduce((sum, item) => sum + (item.precio * item.qty), 0);
-
-    if (cart.length === 0) {
-        btnCheckout.disabled = true;
-        if (changeDue) changeDue.innerText = '$0';
-        return;
-    }
-
-    const isCash = paymentSelector && paymentSelector.value === 'Efectivo';
-    
-    if (isCash && amountReceived) {
-        const received = Number(amountReceived.value) || 0;
-        const change = received - total;
-        
-        if (changeDue) {
-            if (change >= 0) {
-                changeDue.innerText = '$' + fmt(change);
-                changeDue.classList.remove('text-red-400');
-                changeDue.classList.add('text-green-400');
-            } else {
-                changeDue.innerText = 'Faltan $' + fmt(Math.abs(change));
-                changeDue.classList.remove('text-green-400');
-                changeDue.classList.add('text-red-400');
-            }
-        }
-        
-        btnCheckout.disabled = received < total;
-    } else {
-        if (changeDue) changeDue.innerText = '$0';
-        btnCheckout.disabled = false;
-    }
-}
-
-// ============================================================
-// 5. ARTÍCULO MANUAL
-// ============================================================
-function openCustomItemModal() {
-    getEl('modal-custom-item').classList.remove('hidden');
-    setTimeout(() => { const d = getEl('custom-desc'); if (d) d.focus(); }, 100);
-}
-
-function closeCustomModal() {
-    getEl('modal-custom-item').classList.add('hidden');
-    const f = getEl('form-custom-item');
-    if (f) f.reset();
-}
-
-// ============================================================
-// 6. CHECKOUT
-// ============================================================
-async function processCheckout() {
-    if (cart.length === 0 || !loggedUser) return;
-
-    const btnCheckout = getEl('btn-checkout');
-    if (btnCheckout) {
-        btnCheckout.innerHTML = '<span class="text-base">Procesando...</span>';
-        btnCheckout.disabled = true;
-    }
-
-    let total = 0;
-    const articulosGuardar = cart.map(item => {
-        const subtotal = item.precio * item.qty;
-        total += subtotal;
-        return { nombre: item.nombre, precio: item.precio, cantidad: item.qty, subtotal, coleccion: item.collection };
-    });
-
+async function cargarTurno(id) {
     try {
-        const batch = db.batch();
-        const paymentSelector = getEl('payment-method');
-        const metodo_pago = paymentSelector ? paymentSelector.value : 'Efectivo';
-
-        const ventaRef = db.collection("ventas").doc();
-        batch.set(ventaRef, {
-            vendedor_id: loggedUser.id,
-            vendedor_nombre: loggedUser.nombre,
-            total,
-            metodo_pago: metodo_pago,
-            articulos: articulosGuardar,
-            timestamp: firebase.firestore.FieldValue.serverTimestamp()
-        });
-
-        for (const item of cart) {
-            if (item.collection === 'manual') continue;
-            const invItem = allInventory.find(i => i.id === item.id && i.collection === item.collection);
-            if (invItem && invItem.stock !== null && invItem.stock !== undefined) {
-                batch.update(db.collection(item.collection).doc(item.id), {
-                    stock: firebase.firestore.FieldValue.increment(-item.qty)
-                });
-            }
-        }
-
-        await batch.commit();
-
-        lastSale = { id: ventaRef.id, fecha: new Date(), vendedor: loggedUser.nombre, articulos: articulosGuardar, total, metodo_pago };
-
-        const msg = getEl('receipt-total-msg');
-        if (msg) msg.innerText = `Total cobrado: $${fmt(total)} COP en ${metodo_pago}`;
-        getEl('modal-receipt').classList.remove('hidden');
-
-        cart = [];
+        const snap = await db.collection('caja_turnos').doc(id).get();
+        if (turnoId !== id) return;
+        turno = { id, ...snap.data() };
+        if (getEl('dlg-apertura').open) getEl('dlg-apertura').close();
     } catch (error) {
-        console.error("Error al procesar venta:", error);
-        alert("Error al cobrar: " + error.message);
-    } finally {
-        // Restaurar el botón también cuando la venta sale bien
-        if (btnCheckout) {
-            btnCheckout.innerHTML = '<i data-lucide="banknote" class="w-6 h-6"></i> COBRAR';
-            if (typeof lucide !== 'undefined') lucide.createIcons();
-        }
-        renderCartUI();
-        updateCheckoutState();
+        console.error("Error leyendo el turno:", error);
     }
+    pintarTurno();
 }
 
-function newSale() {
-    getEl('modal-receipt').classList.add('hidden');
-    lastSale = null;
-    const amountReceived = getEl('amount-received');
-    if (amountReceived) amountReceived.value = '';
-    cargarInventario();
+function pintarTurno() {
+    const abierto = turno?.abierto_en?.toDate?.();
+    getEl('estado-turno').innerText = turnoId
+        ? `Caja abierta${abierto ? ' desde ' + abierto.toLocaleString('es-CO', { weekday: 'short', hour: 'numeric', minute: '2-digit' }) : ''}`
+        : turnoId === null ? 'Caja cerrada' : 'Conectando...';
+    ['btn-ventas', 'btn-movimiento', 'btn-cierre'].forEach(id => { getEl(id).disabled = !turnoId; });
+    if (!navigator.onLine) {
+        mostrarAviso(pendientes ? `Sin internet: ${pendientes} registro(s) guardado(s) en este equipo. Se enviarán solos; no borres los datos del navegador.`
+            : "Sin internet. Puedes seguir vendiendo: las ventas se guardan en este equipo y se envían solas.");
+    } else if (pendientes) {
+        mostrarAviso(`Enviando ${pendientes} registro(s) pendiente(s)...`);
+    } else if (abierto && abierto.toDateString() !== new Date().toDateString()) {
+        mostrarAviso("La caja quedó abierta desde otro día. Ciérrala y ábrela de nuevo para separar las ventas.");
+    } else mostrarAviso('');
+    renderTotal();
 }
 
-function printReceipt() {
-    if (!lastSale) return;
-    const ticketDiv = getEl('ticket-print');
-    if (!ticketDiv) return;
-
-    getEl('print-date').innerText = lastSale.fecha.toLocaleString('es-CO');
-    getEl('print-cashier').innerText = `Cajero: ${lastSale.vendedor}`;
-    getEl('print-total').innerText = `TOTAL: $${fmt(lastSale.total)}`;
-
-    let itemsHTML = '';
-    lastSale.articulos.forEach(art => {
-        itemsHTML += `<div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:4px;">
-            <span>${art.cantidad}x ${escapeHTML(art.nombre)}</span>
-            <span>$${fmt(art.subtotal)}</span>
-        </div>`;
-    });
-    getEl('print-items').innerHTML = itemsHTML;
-    ticketDiv.classList.remove('hidden');
-    window.print();
-    ticketDiv.classList.add('hidden');
+function mostrarAviso(msg) {
+    getEl('aviso').hidden = !msg;
+    getEl('aviso').innerText = msg;
 }
 
-// ============================================================
-// 7. INICIALIZACIÓN — Solo cuando el DOM esté listo
-// ============================================================
-document.addEventListener('DOMContentLoaded', () => {
+// Envía a Firestore. Si no hay internet queda guardado en el equipo y se sigue trabajando.
+// Devuelve false cuando quedó pendiente; lanza el error si el servidor lo rechaza.
+async function enviar(batch, descripcion) {
+    let resuelta = false, enEspera = false;
+    pendientes++;
+    const envio = batch.commit().then(() => { resuelta = true; }, error => {
+        if (enEspera) {
+            console.error("Registro rechazado:", descripcion, error);
+            alert(`Atención: no se pudo guardar "${descripcion}". Anótalo y avisa al administrador.`);
+        }
+        throw error;
+    }).finally(() => { pendientes--; pintarTurno(); });
+    envio.catch(() => {});
     try {
-        if (typeof lucide !== 'undefined') lucide.createIcons();
-
-        // ── Formulario Login ──
-        const loginForm = getEl('login-form-pin');
-        if (loginForm) {
-            loginForm.addEventListener('submit', loginPin);
-        }
-        getEl('form-device').addEventListener('submit', vincularEquipo);
-        getEl('btn-unlink').addEventListener('click', desvincularEquipo);
-        auth.onAuthStateChanged(mostrarAcceso);
-
-        // ── Pestañas (Tabs) ──
-        const tabBtns = document.querySelectorAll('.tab-btn');
-        tabBtns.forEach(btn => {
-            btn.addEventListener('click', () => {
-                // Actualizar estilos
-                tabBtns.forEach(t => {
-                    t.classList.remove('bg-cyan-600', 'text-white');
-                    t.classList.add('bg-gray-800', 'text-gray-400');
-                });
-                btn.classList.remove('bg-gray-800', 'text-gray-400');
-                btn.classList.add('bg-cyan-600', 'text-white');
-                
-                // Actualizar estado y renderizar
-                currentTab = btn.dataset.tab;
-                filterAndRenderGrid();
-            });
-        });
-
-        // ── Búsqueda de productos con debounce ──
-        const searchInput = getEl('search-input');
-        if (searchInput) {
-            searchInput.addEventListener('input', (e) => {
-                clearTimeout(searchTimeout);
-                searchTimeout = setTimeout(() => {
-                    filterAndRenderGrid();
-                }, 250);
-            });
-        }
-
-        // ── Calculadora de Vuelto ──
-        const paymentSelector = getEl('payment-method');
-        const amountReceived = getEl('amount-received');
-        const cashCalculator = getEl('cash-calculator');
-
-        if (paymentSelector && cashCalculator) {
-            paymentSelector.addEventListener('change', (e) => {
-                if (e.target.value === 'Efectivo') {
-                    cashCalculator.classList.remove('hidden');
-                    cashCalculator.classList.add('flex');
-                } else {
-                    cashCalculator.classList.add('hidden');
-                    cashCalculator.classList.remove('flex');
-                }
-                updateCheckoutState();
-            });
-        }
-
-        if (amountReceived) {
-            amountReceived.addEventListener('input', updateCheckoutState);
-        }
-
-        // ── Formulario de artículo manual ──
-        const formCustom = getEl('form-custom-item');
-        if (formCustom) {
-            formCustom.addEventListener('submit', (e) => {
-                e.preventDefault();
-                const desc = getEl('custom-desc').value.trim();
-                const price = Math.abs(Number(getEl('custom-price').value));
-                if (!desc || price <= 0) return;
-                cart.push({ id: `manual_${Date.now()}`, collection: 'manual', nombre: desc, precio: price, qty: 1 });
-                renderCartUI();
-                closeCustomModal();
-            });
-        }
-    } catch (err) {
-        console.error("Error en inicialización del POS:", err);
+        await conLimite(envio, navigator.onLine ? 8000 : 300);
+    } catch (error) {
+        if (error.message !== 'tiempo') throw error;
+        enEspera = true;
+        pintarTurno();
     }
+    return resuelta;
+}
+
+// ============================================================
+// 3. VITRINA DE ARTÍCULOS
+// ============================================================
+function todosLosArticulos() {
+    const propios = articulos.pos_articulos.filter(a => a.activo);
+    // Un artículo traído de la web a la caja reemplaza al original, aunque esté oculto
+    const traidos = new Set(articulos.pos_articulos.map(a => a.origen));
+    const web = [...articulos.productos, ...articulos.catalogo].filter(a => !traidos.has(`${a.coleccion}/${a.id}`));
+    const orden = (a, b) => b.favorito - a.favorito || a.nombre.localeCompare(b.nombre, 'es');
+    return [...propios.sort(orden), ...web.sort(orden)];
+}
+
+const enCuenta = (a) => cart.reduce((s, l) => l.id === a.id && l.coleccion === a.coleccion ? s + l.cantidad : s, 0);
+const disponible = (a) => a.stock === null ? Infinity : redondear(a.stock - enCuenta(a));
+const buscarArticulo = (ref) => (articulos[ref.coleccion] || []).find(a => a.id === ref.id);
+
+function filtrados() {
+    const term = normal(getEl('search-input').value);
+    const palabras = term.split(/\s+/);
+    // Al escribir se busca en todo, sin importar la pestaña
+    return todosLosArticulos().filter(a => term
+        ? normal(a.codigo) === term || palabras.every(p => normal(a.nombre).includes(p))
+        : currentTab === 'todos' || a.tipo === currentTab);
+}
+
+function renderGrid() {
+    const grid = getEl('products-grid');
+    const lista = filtrados();
+    if (!lista.length) {
+        const buscando = getEl('search-input').value.trim();
+        grid.innerHTML = `<div class="vacio">${cargadas.size < 3 ? 'Cargando artículos...'
+            : buscando ? `<b>No encontramos “${escapeHTML(buscando)}”</b>Usa “+ Otro cobro” para venderlo ahora.`
+            : '<b>Aquí no hay artículos todavía</b>El administrador los agrega en el panel, en “Artículos de caja”.'}</div>`;
+        return;
+    }
+    grid.innerHTML = lista.map(a => {
+        const hay = disponible(a);
+        const stock = a.stock === null ? '' : hay <= 0 ? '<small class="poco">Agotado</small>'
+            : `<small class="${hay <= a.minimo ? 'poco' : ''}">Quedan ${fmt(hay)}</small>`;
+        const precio = a.libre ? (a.precio ? `Desde ${pesos(a.precio)}` : 'Escribir precio') : pesos(a.precio);
+        return `<button class="art" data-tipo="${escapeHTML(a.tipo)}" data-id="${escapeHTML(a.id)}" data-col="${a.coleccion}" ${hay <= 0 ? 'disabled' : ''}>
+            <b>${a.favorito ? '★ ' : ''}${escapeHTML(a.nombre)}</b>
+            <span>${precio}${a.unidad && !a.libre ? `<small>por ${escapeHTML(a.unidad)}</small>` : ''}${stock}</span></button>`;
+    }).join('');
+}
+
+function tocarArticulo(a) {
+    if (!a || disponible(a) <= 0) return;
+    if (a.libre) return abrirItem(a);
+    agregar(a, a.precio, 1);
+}
+
+// Enter o lector de código de barras
+function buscarYAgregar(e) {
+    e.preventDefault();
+    const input = getEl('search-input');
+    const term = normal(input.value);
+    if (!term) return;
+    const lista = filtrados();
+    const elegido = lista.find(a => a.codigo && normal(a.codigo) === term) || (lista.length === 1 ? lista[0] : null);
+    if (!elegido) return avisar(lista.length ? "Hay varios: toca el que buscas." : "No encontramos ese artículo.");
+    if (disponible(elegido) <= 0) return avisar(`"${elegido.nombre}" está agotado.`);
+    input.value = '';
+    tocarArticulo(elegido);
+    renderGrid();
+}
+
+// Ventana para precio variable (artículo) o para otro cobro (sin artículo)
+function abrirItem(a) {
+    itemEnCurso = a || null;
+    abrirVentana('dlg-item');
+    getEl('it-titulo').innerText = a ? a.nombre : 'Otro cobro';
+    getEl('it-ayuda').innerText = a ? 'Confirma el precio y la cantidad.' : 'Para algo que no está en la lista.';
+    getEl('it-campo-nombre').hidden = !!a;
+    if (a?.precio) getEl('it-precio').value = fmt(a.precio);
+    const foco = getEl(a ? 'it-precio' : 'it-nombre');
+    foco.focus();
+    foco.select();
+}
+
+function guardarItem(e) {
+    e.preventDefault();
+    const dlg = getEl('dlg-item');
+    const nombre = itemEnCurso ? itemEnCurso.nombre : getEl('it-nombre').value.trim();
+    const precio = leerDinero(getEl('it-precio'));
+    const cantidad = redondear(Number(getEl('it-cantidad').value));
+    if (!nombre) return errorEn(dlg, "Escribe qué se vende.");
+    if (!precio) return errorEn(dlg, "Escribe el precio.");
+    if (!(cantidad > 0)) return errorEn(dlg, "Escribe la cantidad.");
+    if (itemEnCurso && disponible(itemEnCurso) < cantidad) return errorEn(dlg, `Solo quedan ${fmt(disponible(itemEnCurso))}.`);
+    agregar(itemEnCurso || { id: 'manual', coleccion: 'manual', nombre, stock: null, libre: true }, precio, cantidad);
+    dlg.close();
+    getEl('search-input').focus();
+}
+
+// ============================================================
+// 4. CUENTA
+// ============================================================
+function agregar(a, precio, cantidad) {
+    const igual = cart.find(l => l.id === a.id && l.coleccion === a.coleccion && l.precio === precio && l.nombre === a.nombre);
+    if (igual) igual.cantidad = redondear(igual.cantidad + cantidad);
+    else cart.push({ id: a.id, coleccion: a.coleccion, nombre: a.nombre, precio, cantidad });
+    cambioCuenta();
+}
+
+function cambioCuenta() {
+    guardarCuenta();
+    renderCart();
+    renderGrid();
+}
+
+function ponerCantidad(i, cantidad) {
+    const linea = cart[i];
+    if (!linea) return;
+    cantidad = redondear(cantidad);
+    if (!Number.isFinite(cantidad) || cantidad < 0) return renderCart();
+    const a = buscarArticulo(linea);
+    const maximo = a && a.stock !== null ? redondear(disponible(a) + linea.cantidad) : Infinity;
+    if (cantidad > maximo) {
+        avisar(`Solo hay ${fmt(maximo)} de "${linea.nombre}".`);
+        cantidad = Math.max(maximo, 0);
+    }
+    if (cantidad === 0) cart.splice(i, 1); else linea.cantidad = cantidad;
+    cambioCuenta();
+}
+
+const subtotal = (l) => Math.round(l.precio * l.cantidad);
+const totalCuenta = () => cart.reduce((s, l) => s + subtotal(l), 0);
+
+function renderCart() {
+    getEl('cart-items').innerHTML = cart.length ? cart.map((l, i) => `
+        <div class="linea">
+            <div><b>${escapeHTML(l.nombre)}</b><button class="quitar" data-i="${i}" data-quitar aria-label="Quitar ${escapeHTML(l.nombre)}">×</button></div>
+            <div>
+                <div class="cant">
+                    <button data-i="${i}" data-mas="-1" aria-label="Uno menos">−</button>
+                    <input type="number" min="0" step="any" value="${l.cantidad}" data-i="${i}" aria-label="Cantidad de ${escapeHTML(l.nombre)}">
+                    <button data-i="${i}" data-mas="1" aria-label="Uno más">+</button>
+                </div>
+                <div style="text-align:right"><strong>${pesos(subtotal(l))}</strong><br><span class="ayuda">${pesos(l.precio)} c/u</span></div>
+            </div>
+        </div>`).join('')
+        : '<div class="vacio"><b>La cuenta está vacía</b>Toca un artículo para agregarlo.</div>';
+    renderTotal();
+}
+
+function renderTotal() {
+    const total = totalCuenta();
+    getEl('cart-total').innerText = pesos(total);
+    getEl('btn-checkout').disabled = !cart.length || !turnoId;
+    getEl('btn-vaciar').hidden = !cart.length;
+    getEl('ver-ticket').hidden = !cart.length;
+    getEl('ver-ticket').innerText = `Ver cuenta · ${pesos(total)}`;
+    if (!cart.length) getEl('ticket').classList.remove('abierto');
+}
+
+// ============================================================
+// 5. COBRO
+// ============================================================
+let metodo = 'Efectivo';
+let metodoResto = 'Nequi';
+
+function abrirCobro() {
+    if (!cart.length) return;
+    if (!turnoId) return pedirApertura();
+    metodo = 'Efectivo';
+    metodoResto = 'Nequi';
+    abrirVentana('dlg-cobro');
+    getEl('co-total').innerText = pesos(totalCuenta());
+    pintarCobro();
+    getEl('co-recibido').focus();
+}
+
+// Efectivo que corresponde a la venta (sin contar el cambio)
+const parteEfectivo = () => metodo === 'Efectivo' ? totalCuenta() : metodo === 'Mixto' ? leerDinero(getEl('co-parte')) : 0;
+
+function pintarCobro() {
+    const marcar = (caja, valor) => getEl(caja).querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.metodo === valor));
+    marcar('co-metodos', metodo);
+    marcar('co-resto', metodoResto);
+    getEl('co-mixto').hidden = metodo !== 'Mixto';
+    const efectivo = parteEfectivo();
+    const total = totalCuenta();
+    getEl('co-efectivo').hidden = !efectivo;
+
+    // Sugerir los billetes con los que normalmente se paga ese valor
+    const sugeridos = [...new Set([1000, 2000, 5000, 10000, 20000, 50000, 100000].map(b => Math.ceil(efectivo / b) * b))]
+        .filter(v => v > efectivo).sort((a, b) => a - b).slice(0, 5);
+    getEl('co-billetes').innerHTML = efectivo ? `<button type="button" data-valor="0">Exacto</button>` +
+        sugeridos.map(v => `<button type="button" data-valor="${v}">${pesos(v)}</button>`).join('') : '';
+
+    const caja = getEl('co-cambio');
+    const [texto, valor] = caja.children;
+    const recibido = leerDinero(getEl('co-recibido')) || efectivo;
+    const falta = efectivo - recibido;
+    const mixtoMal = metodo === 'Mixto' && (efectivo <= 0 || efectivo >= total);
+    caja.classList.toggle('falta', falta > 0);
+    if (metodo === 'Mixto' && efectivo > 0 && !mixtoMal && falta <= 0) {
+        texto.innerText = recibido > efectivo ? `${metodoResto}: ${pesos(total - efectivo)} · Cambio` : `Por ${metodoResto}`;
+        valor.innerText = pesos(recibido > efectivo ? recibido - efectivo : total - efectivo);
+    } else {
+        texto.innerText = falta > 0 ? 'Faltan' : 'Cambio';
+        valor.innerText = pesos(Math.abs(falta));
+    }
+    caja.hidden = !efectivo || mixtoMal;
+    getEl('co-guardar').disabled = falta > 0 || mixtoMal;
+}
+
+async function registrarVenta(e) {
+    e.preventDefault();
+    const dlg = getEl('dlg-cobro');
+    errorEn(dlg);
+    if (!cart.length || !loggedUser || !turnoId) return;
+    await conBoton(getEl('co-guardar'), 'Guardando...', async () => {
+        const total = totalCuenta();
+        const efectivo = parteEfectivo();
+        const recibido = efectivo ? (leerDinero(getEl('co-recibido')) || efectivo) : 0;
+        const pagos = metodo === 'Mixto' ? { Efectivo: efectivo, [metodoResto]: total - efectivo } : { [metodo]: total };
+        const ref = db.collection("ventas").doc();
+        const batch = db.batch();
+        const descuentos = new Map();
+        const lineas = cart.map(l => {
+            const a = buscarArticulo(l);
+            const controla = !!a && a.stock !== null;
+            if (controla) {
+                const ruta = `${l.coleccion}/${l.id}`;
+                descuentos.set(ruta, redondear((descuentos.get(ruta) || 0) + l.cantidad));
+            }
+            return {
+                id: l.id, coleccion: l.coleccion, tipo: a?.tipo || 'manual', nombre: l.nombre,
+                precio: l.precio, cantidad: l.cantidad, subtotal: subtotal(l), controla_stock: controla
+            };
+        });
+        const venta = {
+            turno_id: turnoId, vendedor_id: loggedUser.id, vendedor_nombre: loggedUser.nombre,
+            total, metodo_pago: metodo, pagos, recibido, nota: getEl('co-nota').value.trim(), articulos: lineas,
+            // Hora del equipo: si se vendió sin internet, timestamp es la hora de envío
+            fecha_equipo: new Date()
+        };
+        batch.set(ref, { ...venta, timestamp: ahoraServidor() });
+        descuentos.forEach((n, ruta) => batch.update(db.doc(ruta), { stock: firebase.firestore.FieldValue.increment(-n) }));
+
+        try {
+            const enviada = await enviar(batch, `venta ${codigoVenta(ref.id)} por ${pesos(total)}`);
+            lastSale = { id: ref.id, ...venta };
+            cart = [];
+            cambioCuenta();
+            dlg.close();
+            mostrarListo(enviada, recibido - efectivo);
+        } catch (error) {
+            console.error("Error al registrar la venta:", error);
+            errorEn(dlg, error.code === 'permission-denied'
+                ? "No se guardó la venta: la caja está cerrada o este equipo no tiene permiso."
+                : "No se guardó la venta. Inténtalo de nuevo.");
+        }
+    });
+    pintarCobro();
+}
+
+function mostrarListo(enviada, cambio) {
+    getEl('li-titulo').innerText = enviada ? 'Venta registrada' : 'Venta guardada en este equipo';
+    getEl('li-detalle').innerText = `${pesos(lastSale.total)} · ${textoPago(lastSale)} · Recibo ${codigoVenta(lastSale.id)}`
+        + (enviada ? '' : '. Se enviará sola cuando vuelva el internet.');
+    getEl('li-cambio').hidden = !(cambio > 0);
+    getEl('li-cambio').lastElementChild.innerText = pesos(cambio);
+    getEl('dlg-listo').showModal();
+    getEl('li-nueva').focus();
+}
+
+const textoPago = (v) => v.metodo_pago !== 'Mixto' ? v.metodo_pago
+    : Object.entries(v.pagos || {}).map(([m, n]) => `${m} ${pesos(n)}`).join(' + ');
+
+function imprimir(v) {
+    const fecha = v.fecha_equipo?.toDate ? v.fecha_equipo.toDate() : new Date(v.fecha_equipo);
+    const efectivo = v.pagos?.Efectivo || 0;
+    const fila = (a, b) => `<div class="f"><span>${escapeHTML(a)}</span><span>${escapeHTML(b)}</span></div>`;
+    getEl('ticket-print').innerHTML = `
+        <div class="c"><strong style="font-size:16px">IMPRESSION Corporativo</strong><br>Cr. 16 No. 26-45 · Saravena, Arauca<br>
+        ${escapeHTML(fecha.toLocaleString('es-CO'))}<br>Recibo ${codigoVenta(v.id)} · ${escapeHTML(v.vendedor_nombre)}</div><hr>
+        ${v.articulos.map(a => fila(`${fmt(a.cantidad)} x ${a.nombre}`, pesos(a.subtotal))).join('')}<hr>
+        <strong style="font-size:15px">${fila('TOTAL', pesos(v.total))}</strong>
+        ${fila('Pago', textoPago(v))}
+        ${v.recibido > efectivo ? fila('Recibido', pesos(v.recibido)) + fila('Cambio', pesos(v.recibido - efectivo)) : ''}
+        ${v.nota ? `<div>Nota: ${escapeHTML(v.nota)}</div>` : ''}<hr>
+        <div class="c">¡Gracias por su compra!<br>impressioncolombia.com<br><small>Comprobante interno. No es factura.</small></div>`;
+    window.print();
+}
+
+// ============================================================
+// 6. TURNO: APERTURA, MOVIMIENTOS, CIERRE
+// ============================================================
+function pedirApertura() {
+    if (!loggedUser || getEl('dlg-apertura').open) return;
+    abrirVentana('dlg-apertura');
+    getEl('ap-base').focus();
+}
+
+async function abrirCaja(e) {
+    e.preventDefault();
+    const dlg = getEl('dlg-apertura');
+    errorEn(dlg);
+    await conBoton(e.submitter || dlg.querySelector('.btn-accion'), 'Abriendo...', async () => {
+        const ref = db.collection('caja_turnos').doc();
+        const datos = { estado: 'abierto', base: leerDinero(getEl('ap-base')), abierto_por: loggedUser.nombre, abierto_por_id: loggedUser.id };
+        try {
+            await conLimite(db.runTransaction(async tx => {
+                const actual = await tx.get(estadoRef);
+                if (actual.exists && actual.data().turno_id) return; // otro equipo la abrió primero
+                tx.set(ref, { ...datos, abierto_en: ahoraServidor() });
+                tx.set(estadoRef, { turno_id: ref.id });
+            }), 15000);
+            dlg.close();
+            avisar("Caja abierta. ¡Buenas ventas!");
+            getEl('search-input').focus();
+        } catch (error) {
+            console.error("Error al abrir la caja:", error);
+            errorEn(dlg, error.code === 'permission-denied' ? "Este equipo no tiene permiso para abrir la caja."
+                : "No se pudo abrir. Para abrir la caja se necesita internet.");
+        }
+    });
+}
+
+async function guardarMovimiento(e) {
+    e.preventDefault();
+    const dlg = getEl('dlg-movimiento');
+    const tipo = dlg.querySelector('[data-tipo-mov][aria-pressed="true"]').dataset.tipoMov;
+    const monto = leerDinero(getEl('mo-monto'));
+    const motivo = getEl('mo-motivo').value.trim();
+    if (!monto) return errorEn(dlg, "Escribe el valor.");
+    if (!motivo) return errorEn(dlg, "Escribe el motivo.");
+    errorEn(dlg);
+    await conBoton(e.submitter || dlg.querySelector('.btn-accion'), 'Guardando...', async () => {
+        const batch = db.batch();
+        batch.set(db.collection('caja_movimientos').doc(), {
+            turno_id: turnoId, tipo, monto, motivo, vendedor_id: loggedUser.id, vendedor_nombre: loggedUser.nombre, timestamp: ahoraServidor()
+        });
+        try {
+            await enviar(batch, `${tipo} de ${pesos(monto)}: ${motivo}`);
+            dlg.close();
+            avisar(`${tipo === 'salida' ? 'Salida' : 'Entrada'} de ${pesos(monto)} guardada.`);
+        } catch (error) {
+            console.error("Error en movimiento:", error);
+            errorEn(dlg, "No se guardó. Inténtalo de nuevo.");
+        }
+    });
+}
+
+let ventasTurno = [];
+async function verVentas() {
+    const dlg = abrirVentana('dlg-ventas');
+    const lista = getEl('ve-lista');
+    lista.innerHTML = '<p class="ayuda">Cargando...</p>';
+    try {
+        const snap = await db.collection('ventas').where('turno_id', '==', turnoId).get();
+        ventasTurno = snap.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => b.fecha_equipo.toMillis() - a.fecha_equipo.toMillis());
+        lista.innerHTML = ventasTurno.length ? ventasTurno.map((v, i) => `
+            <div class="venta"><div class="${v.anulada ? 'anulada' : ''}"><strong>${pesos(v.total)}</strong> · ${escapeHTML(textoPago(v))}
+                <small>${v.fecha_equipo.toDate().toLocaleTimeString('es-CO', { hour: 'numeric', minute: '2-digit' })} · ${codigoVenta(v.id)} · ${escapeHTML(v.articulos.map(a => `${fmt(a.cantidad)} ${a.nombre}`).join(', '))}</small></div>
+                ${v.anulada ? '<span class="error">Anulada</span>' : `<button class="btn" data-imprimir="${i}">Imprimir</button>`}</div>`).join('')
+            : '<p class="ayuda">Aún no hay ventas en este turno.</p>';
+    } catch (error) {
+        console.error("Error leyendo ventas:", error);
+        lista.innerHTML = '<p class="error">No se pudieron cargar las ventas.</p>';
+    }
+    dlg.scrollTop = 0;
+}
+
+let cierre = null;
+
+// Suma lo registrado en el servidor, no lo que recuerda este equipo: puede haber más de una caja.
+async function calcularCierre() {
+    const delServidor = { source: 'server' };
+    const [t, ventas, movs] = await Promise.all([
+        db.collection('caja_turnos').doc(turnoId).get(delServidor),
+        db.collection('ventas').where('turno_id', '==', turnoId).get(delServidor),
+        db.collection('caja_movimientos').where('turno_id', '==', turnoId).get(delServidor)
+    ]);
+    const r = { base: t.data().base, ventas: 0, anuladas: 0, total: 0, medios: {}, entradas: 0, salidas: 0 };
+    ventas.forEach(d => {
+        const v = d.data();
+        if (v.anulada) { r.anuladas++; return; }
+        r.ventas++;
+        r.total += v.total;
+        Object.entries(v.pagos).forEach(([m, n]) => { r.medios[m] = (r.medios[m] || 0) + n; });
+    });
+    movs.forEach(d => { r[d.data().tipo === 'entrada' ? 'entradas' : 'salidas'] += d.data().monto; });
+    return { id: turnoId, resumen: r, esperado: r.base + (r.medios.Efectivo || 0) + r.entradas - r.salidas };
+}
+
+async function abrirCierre() {
+    if (cart.length) return avisar("Hay una cuenta sin cobrar. Cóbrala o vacíala antes de cerrar.");
+    const dlg = abrirVentana('dlg-cierre');
+    const tabla = getEl('ci-resumen');
+    cierre = null;
+    getEl('ci-guardar').disabled = true;
+    getEl('ci-diferencia').hidden = true;
+    tabla.innerHTML = '<tr><td>Calculando...</td></tr>';
+    try {
+        // Las ventas hechas sin internet deben llegar antes de sumar
+        await conLimite(db.waitForPendingWrites(), 10000);
+        cierre = await conLimite(calcularCierre(), 15000);
+    } catch (error) {
+        console.error("Error calculando el cierre:", error);
+        tabla.innerHTML = '';
+        return errorEn(dlg, "Para cerrar la caja se necesita internet. Revisa la conexión e inténtalo de nuevo.");
+    }
+    const { resumen: r, esperado } = cierre;
+    const fila = (a, b, clase = '') => `<tr class="${clase}"><td>${escapeHTML(a)}</td><td>${pesos(b)}</td></tr>`;
+    tabla.innerHTML = fila(`Ventas del turno (${r.ventas})`, r.total, 'fuerte')
+        + Object.entries(r.medios).filter(([m]) => m !== 'Efectivo').map(([m, n]) => fila(m, n)).join('')
+        + fila('Efectivo por ventas', r.medios.Efectivo || 0) + fila('Dinero al abrir', r.base)
+        + (r.entradas ? fila('Entradas', r.entradas) : '') + (r.salidas ? fila('Salidas', -r.salidas) : '')
+        + fila('Debe haber en el cajón', esperado, 'fuerte');
+    getEl('ci-contado').focus();
+    pintarDiferencia();
+}
+
+function pintarDiferencia() {
+    const input = getEl('ci-contado');
+    const hay = !!cierre && input.value !== '';
+    const caja = getEl('ci-diferencia');
+    caja.hidden = !hay;
+    getEl('ci-guardar').disabled = !hay;
+    if (!hay) return;
+    const dif = leerDinero(input) - cierre.esperado;
+    caja.classList.toggle('falta', dif < 0);
+    caja.firstElementChild.innerText = dif === 0 ? 'Cuadra exacto' : dif > 0 ? 'Sobran' : 'Faltan';
+    caja.lastElementChild.innerText = dif === 0 ? '✓' : pesos(Math.abs(dif));
+}
+
+async function guardarCierre(e) {
+    e.preventDefault();
+    const dlg = getEl('dlg-cierre');
+    if (!cierre || getEl('ci-contado').value === '') return;
+    errorEn(dlg);
+    await conBoton(getEl('ci-guardar'), 'Cerrando...', async () => {
+        try {
+            // Si otra caja vendió mientras se contaba, hay que volver a revisar
+            const ahora = await conLimite(calcularCierre(), 15000);
+            if (JSON.stringify(ahora) !== JSON.stringify(cierre)) {
+                await abrirCierre();
+                return errorEn(dlg, "Hubo movimientos mientras contabas. Revisa los totales y cuenta de nuevo.");
+            }
+            const contado = leerDinero(getEl('ci-contado'));
+            await conLimite(db.runTransaction(async tx => {
+                const actual = await tx.get(estadoRef);
+                if (actual.data().turno_id !== cierre.id) throw new Error('ya cerrada');
+                tx.update(db.collection('caja_turnos').doc(cierre.id), {
+                    estado: 'cerrado', cerrado_por: loggedUser.nombre, cerrado_por_id: loggedUser.id, cerrado_en: ahoraServidor(),
+                    contado, esperado: cierre.esperado, diferencia: contado - cierre.esperado, resumen: cierre.resumen,
+                    nota: getEl('ci-nota').value.trim()
+                });
+                tx.set(estadoRef, { turno_id: null });
+            }), 15000);
+            salir();
+            avisar("Caja cerrada. ¡Buen trabajo!", 5000);
+        } catch (error) {
+            console.error("Error al cerrar la caja:", error);
+            errorEn(dlg, error.message === 'ya cerrada' ? "Otro equipo ya cerró la caja." : "No se pudo cerrar la caja. Revisa el internet e inténtalo de nuevo.");
+        }
+    });
+    if (dlg.open) pintarDiferencia();
+}
+
+// ============================================================
+// 7. EVENTOS
+// ============================================================
+getEl('form-device').addEventListener('submit', vincularEquipo);
+getEl('login-form-pin').addEventListener('submit', loginPin);
+getEl('teclado').addEventListener('click', e => {
+    const b = e.target.closest('button[type="button"]');
+    if (!b) return;
+    const input = getEl('pin-display');
+    input.value = 'borrar' in b.dataset ? input.value.slice(0, -1) : (input.value + b.innerText).slice(0, 6);
 });
+getEl('btn-unlink').addEventListener('click', () => {
+    if (confirm("Para volver a usar la caja aquí necesitarás el correo y la contraseña. ¿Desvincular este equipo?")) auth.signOut();
+});
+
+getEl('category-tabs').addEventListener('click', e => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    currentTab = b.dataset.tab;
+    getEl('search-input').value = '';
+    getEl('category-tabs').querySelectorAll('button').forEach(t => t.setAttribute('aria-pressed', t === b));
+    renderGrid();
+    getEl('products-grid').scrollTop = 0;
+});
+getEl('search-input').addEventListener('input', renderGrid);
+getEl('form-buscar').addEventListener('submit', buscarYAgregar);
+getEl('products-grid').addEventListener('click', e => {
+    const b = e.target.closest('.art');
+    if (b) tocarArticulo(buscarArticulo({ id: b.dataset.id, coleccion: b.dataset.col }));
+});
+getEl('btn-otro').addEventListener('click', () => abrirItem());
+getEl('form-item').addEventListener('submit', guardarItem);
+
+getEl('cart-items').addEventListener('click', e => {
+    const b = e.target.closest('button[data-i]');
+    if (!b) return;
+    const i = Number(b.dataset.i);
+    ponerCantidad(i, 'quitar' in b.dataset ? 0 : Math.max(cart[i].cantidad + Number(b.dataset.mas), 0));
+});
+getEl('cart-items').addEventListener('change', e => { if (e.target.dataset.i) ponerCantidad(Number(e.target.dataset.i), Number(e.target.value || NaN)); });
+getEl('btn-vaciar').addEventListener('click', () => {
+    if (confirm("¿Vaciar la cuenta?")) { cart = []; cambioCuenta(); }
+});
+getEl('ver-ticket').addEventListener('click', () => getEl('ticket').classList.add('abierto'));
+getEl('cerrar-ticket').addEventListener('click', () => getEl('ticket').classList.remove('abierto'));
+
+getEl('btn-checkout').addEventListener('click', abrirCobro);
+getEl('form-cobro').addEventListener('submit', registrarVenta);
+getEl('co-metodos').addEventListener('click', e => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    metodo = b.dataset.metodo;
+    getEl('co-recibido').value = '';
+    pintarCobro();
+    if (metodo === 'Mixto') getEl('co-parte').focus();
+});
+getEl('co-resto').addEventListener('click', e => {
+    const b = e.target.closest('button');
+    if (b) { metodoResto = b.dataset.metodo; pintarCobro(); }
+});
+getEl('co-billetes').addEventListener('click', e => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    getEl('co-recibido').value = Number(b.dataset.valor) ? fmt(b.dataset.valor) : '';
+    pintarCobro();
+});
+getEl('li-imprimir').addEventListener('click', () => imprimir(lastSale));
+getEl('li-nueva').addEventListener('click', () => getEl('dlg-listo').close());
+getEl('dlg-listo').addEventListener('close', () => getEl('search-input').focus());
+
+getEl('form-apertura').addEventListener('submit', abrirCaja);
+getEl('ap-salir').addEventListener('click', cambiarCajero);
+getEl('dlg-apertura').addEventListener('cancel', e => e.preventDefault());
+getEl('btn-movimiento').addEventListener('click', () => {
+    abrirVentana('dlg-movimiento');
+    getEl('mo-tipo').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.tipoMov === 'salida'));
+    getEl('mo-monto').focus();
+});
+getEl('mo-tipo').addEventListener('click', e => {
+    const elegido = e.target.closest('button');
+    if (elegido) getEl('mo-tipo').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b === elegido));
+});
+getEl('form-movimiento').addEventListener('submit', guardarMovimiento);
+getEl('btn-ventas').addEventListener('click', verVentas);
+getEl('ve-lista').addEventListener('click', e => {
+    const b = e.target.closest('[data-imprimir]');
+    if (b) imprimir(ventasTurno[b.dataset.imprimir]);
+});
+getEl('btn-cierre').addEventListener('click', abrirCierre);
+getEl('form-cierre').addEventListener('submit', guardarCierre);
+getEl('btn-salir').addEventListener('click', cambiarCajero);
+
+// Campos de dinero: solo números, con puntos de miles mientras se escribe
+document.addEventListener('input', e => {
+    if (!('dinero' in e.target.dataset)) return;
+    const n = e.target.value.replace(/\D/g, '').slice(0, 10);
+    e.target.value = n === '' ? '' : fmt(n);
+    if (e.target.closest('#dlg-cobro')) pintarCobro();
+    if (e.target.id === 'ci-contado') pintarDiferencia();
+});
+document.querySelectorAll('[data-cerrar]').forEach(b => b.addEventListener('click', () => b.closest('dialog').close()));
+document.addEventListener('keydown', e => {
+    if (!loggedUser || document.querySelector('dialog[open]')) return;
+    if (e.key === 'F2') { e.preventDefault(); getEl('search-input').focus(); }
+    if (e.key === 'F4') { e.preventDefault(); abrirCobro(); }
+});
+window.addEventListener('online', pintarTurno);
+window.addEventListener('offline', pintarTurno);
+window.addEventListener('beforeunload', e => { if (pendientes) e.preventDefault(); });
+
+auth.onAuthStateChanged(mostrarAcceso);
