@@ -7,3 +7,7 @@ Pagina-WEB/
 *_backup.*
 admin_*.html
 admin_*.js
+
+# Contenido diario: componentes y clave del generador
+node_modules/
+conexion-contenido*.json

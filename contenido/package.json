@@ -1,0 +1,11 @@
+{
+  "name": "impression-contenido",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "heic-convert": "2.1.0"
+  }
+}

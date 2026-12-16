@@ -18,6 +18,7 @@ Por dentro, cada usuario es una cuenta de Firebase Authentication con un correo 
 | Turno (`caja_estado`, `caja_turnos`) | No | Abrir, ver y cerrar el actual | Ver todos, abrir y cerrar |
 | Entradas y salidas (`caja_movimientos`) | No | Registrar y ver las del turno abierto | Registrar y ver todas |
 | Ventas | No | Registrar y ver las del turno abierto | Registrar, ver todas y anular |
+| Contenido diario (`contenido_propuestas`, `contenido_equipos`) | No | No | Todo |
 | `config` (claves) | No | No | Todo |
 
 ## Cajeros
@@ -27,6 +28,10 @@ Por dentro, cada usuario es una cuenta de Firebase Authentication con un correo 
 - Las cuentas sin ficha quedan en Firebase Authentication sin ningún permiso.
 - La cuenta `caja@impressioncolombia.com` (UID `caja-mostrador`) sigue funcionando. Para retirarla, quita ese UID de `esCaja()` y publica las reglas.
 - Otro administrador se autoriza agregando su UID a `esAdmin()`.
+
+## Computador de contenido
+
+Tiene su propia cuenta con ficha en `contenido_equipos`. Solo crea propuestas pendientes y las lee: no aprueba, no publica y no ve ventas ni claves. Al descargar otra conexión desde el panel, la anterior pierde el acceso. Uso e instalación en `contenido/README.md`.
 
 ## Turnos y ventas
 

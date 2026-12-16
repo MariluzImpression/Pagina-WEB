@@ -1,0 +1,203 @@
+// ============================================================
+// CONTENIDO-ADMIN.JS — Panel: aprobar el contenido diario
+// Las propuestas las crea contenido/generar.mjs. Nada se publica sin pulsar Aprobar.
+// Usa db, escapeHTML, crearCuentaLimitada, enviarAMake y IMGBB_API_KEY de admin.js
+// ============================================================
+(() => {
+    const el = (id) => document.getElementById(id);
+    const ahora = () => firebase.firestore.FieldValue.serverTimestamp();
+    const coleccion = () => db.collection('contenido_propuestas');
+    const PIEZAS_EN_TV = 5; // las piezas diarias más viejas salen de la pantalla
+    const ESTADOS = {
+        publicando: 'Publicando...', publicada: 'Publicada', cambio: 'Esperando la corrección',
+        descartada: 'Descartada', revisar: 'Revisar antes de repetir'
+    };
+
+    let propuestas = [];
+    let imagenes = new Map();
+    let detener = null;
+
+    async function leerImagen(id, pieza) {
+        const clave = `${id}/${pieza}`;
+        if (!imagenes.has(clave)) {
+            const d = await coleccion().doc(id).collection('archivos').doc(pieza).get();
+            if (!d.exists) throw new Error('la imagen no llegó completa');
+            const blob = new Blob([d.data().jpg.toUint8Array()], { type: 'image/jpeg' });
+            imagenes.set(clave, { blob, url: URL.createObjectURL(blob) });
+        }
+        return imagenes.get(clave);
+    }
+
+    const fuente = (p) => /^https:\/\//.test(p.tendencia_fuente || '')
+        ? `<a href="${escapeHTML(p.tendencia_fuente)}" target="_blank" rel="noopener noreferrer" class="underline text-cyan-400">Ver fuente</a>` : '';
+
+    function tarjeta(p) {
+        const casilla = (nombre, texto) => `<label class="flex items-center gap-3 py-2 text-white cursor-pointer"><input type="checkbox" data-campo="${nombre}" checked class="w-5 h-5 accent-pink-500"> ${texto}</label>`;
+        const div = document.createElement('article');
+        div.className = 'bg-gray-900 border border-gray-800 rounded-xl p-4 md:p-6 grid lg:grid-cols-2 gap-6';
+        div.dataset.id = p.id;
+        div.innerHTML = `
+            <div class="flex flex-col gap-4">
+                <div><p class="text-sm text-gray-400 mb-2">Instagram y Facebook</p><img data-pieza="red" alt="Pieza para redes: ${escapeHTML(p.titular)}" class="w-full max-w-md rounded-lg bg-gray-800" style="aspect-ratio:4/5"></div>
+                <div><p class="text-sm text-gray-400 mb-2">Pantalla TV</p><img data-pieza="tv" alt="Pieza para la TV: ${escapeHTML(p.titular)}" class="w-full rounded-lg bg-gray-800" style="aspect-ratio:16/9"></div>
+            </div>
+            <div class="flex flex-col gap-4">
+                <label class="text-sm text-gray-400">Texto de la publicación (puedes corregirlo)
+                    <textarea data-campo="texto" rows="13" maxlength="2000" class="mt-2 w-full bg-gray-950 border border-gray-700 rounded-lg p-3 text-base text-white">${escapeHTML(p.texto)}</textarea></label>
+                <div>${casilla('redes', 'Publicar en Instagram y Facebook')}${casilla('tv', 'Mostrar en la pantalla TV')}</div>
+                <details class="text-sm text-gray-300"><summary class="cursor-pointer py-2">Por qué esta idea</summary>
+                    <p class="mb-2">${escapeHTML(p.tendencia)}</p><p class="mb-2">${escapeHTML(p.motivo)}</p>${fuente(p)}</details>
+                <p data-aviso class="text-sm text-red-400 hidden" role="alert"></p>
+                <button data-accion="aprobar" class="w-full py-3 bg-pink-600 hover:bg-pink-500 text-white font-bold rounded-lg">Aprobar y publicar</button>
+                <div class="grid grid-cols-2 gap-3">
+                    <button data-accion="cambiar" class="py-3 bg-gray-800 hover:bg-gray-700 text-white font-semibold rounded-lg">Pedir un cambio</button>
+                    <button data-accion="descartar" class="py-3 bg-gray-800 hover:bg-gray-700 text-white font-semibold rounded-lg">Descartar</button>
+                </div>
+            </div>`;
+        ['red', 'tv'].forEach(pieza => leerImagen(p.id, pieza)
+            .then(i => { div.querySelector(`[data-pieza="${pieza}"]`).src = i.url; })
+            .catch(e => avisar(div, `No se pudo mostrar una imagen: ${e.message}. No la apruebes.`)));
+        return div;
+    }
+
+    function avisar(div, texto) {
+        const a = div.querySelector('[data-aviso]');
+        a.innerText = texto;
+        a.classList.remove('hidden');
+    }
+
+    // Conserva las tarjetas ya abiertas: si llega otra propuesta no se pierde lo que se está escribiendo
+    function pintar() {
+        const lista = el('contenido-list');
+        const pendientes = propuestas.filter(p => p.estado === 'pendiente');
+        const abiertas = new Map([...lista.querySelectorAll('article')].map(a => [a.dataset.id, a]));
+        lista.replaceChildren(...pendientes.map(p => abiertas.get(p.id) || tarjeta(p)));
+        if (!pendientes.length) lista.innerHTML = '<p class="text-center text-gray-400 py-10">No hay contenido por aprobar.</p>';
+        el('contenido-cuenta').innerText = pendientes.length || '';
+        el('contenido-cuenta').classList.toggle('hidden', !pendientes.length);
+        el('contenido-historial').innerHTML = propuestas.filter(p => p.estado !== 'pendiente').slice(0, 20).map(p => `
+            <li class="py-3 flex justify-between gap-4"><span class="text-white">${escapeHTML(p.titular)}<span class="block text-xs text-gray-400">${escapeHTML(p.dia)}${p.resultado ? ' · ' + escapeHTML(p.resultado) : ''}</span></span>
+            <span class="text-sm whitespace-nowrap ${p.estado === 'revisar' ? 'text-yellow-400' : 'text-gray-400'}">${ESTADOS[p.estado] || ''}</span></li>`).join('')
+            || '<li class="py-3 text-gray-400">Todavía no hay historial.</li>';
+    }
+
+    // Solo avanza quien la encuentre pendiente: evita publicar dos veces desde dos equipos
+    function tomar(id, cambios) {
+        const ref = coleccion().doc(id);
+        return db.runTransaction(async t => {
+            const d = await t.get(ref);
+            if (!d.exists || d.data().estado !== 'pendiente') throw new Error('Esta propuesta ya se atendió en otro equipo.');
+            t.update(ref, { ...cambios, atendida_en: ahora() });
+        });
+    }
+
+    async function subir(id, pieza) {
+        const { blob } = await leerImagen(id, pieza);
+        const datos = new FormData();
+        datos.append('image', blob, `${id}-${pieza}.jpg`);
+        const r = await (await fetch(`https://api.imgbb.com/1/upload?key=${IMGBB_API_KEY}`, { method: 'POST', body: datos })).json();
+        if (!r.success) throw new Error('no se pudo subir la imagen');
+        return r.data.url;
+    }
+
+    async function ponerEnTV(url) {
+        await db.collection('tv_cartelera').add({ url, tipo: 'imagen', duracion: 10, origen: 'contenido_diario', timestamp: ahora() });
+        const todas = (await db.collection('tv_cartelera').where('origen', '==', 'contenido_diario').get()).docs
+            .sort((a, b) => (b.data().timestamp?.toMillis() ?? Infinity) - (a.data().timestamp?.toMillis() ?? Infinity));
+        await Promise.all(todas.slice(PIEZAS_EN_TV).map(d => d.ref.delete()));
+        if (window.cargarTV) window.cargarTV();
+    }
+
+    async function aprobar(div, p) {
+        const campo = (n) => div.querySelector(`[data-campo="${n}"]`);
+        const texto = campo('texto').value.trim(), redes = campo('redes').checked, tv = campo('tv').checked;
+        if (!redes && !tv) throw new Error('Marca al menos un lugar para publicar.');
+        if (!texto) throw new Error('El texto está vacío.');
+        const lugares = [redes && 'Instagram y Facebook', tv && 'la pantalla TV'].filter(Boolean).join(' y en ');
+        if (!confirm(`Se publicará ahora en ${lugares}. ¿Continuar?`)) return;
+        // Las imágenes se suben antes de tomarla: si algo falla aquí, sigue pendiente y se puede repetir
+        const urlRed = redes && await subir(p.id, 'red');
+        const urlTv = tv && await subir(p.id, 'tv');
+        await tomar(p.id, { estado: 'publicando', texto });
+        const hechos = [], fallos = [];
+        if (redes) {
+            try {
+                await enviarAMake('contenido_diario', { nombre: p.titular, titulo: texto, imagen: urlRed, tipo_media: 'imagen', formato_redes: 'publicacion' });
+                hechos.push('enviada a redes');
+            } catch (e) { console.error('Contenido a Make:', e); fallos.push('no se confirmó el envío a redes: mira Instagram y Facebook'); }
+        }
+        if (tv) {
+            try { await ponerEnTV(urlTv); hechos.push('en la TV'); }
+            catch (e) { console.error('Contenido a TV:', e); fallos.push('revisa la pestaña Pantalla TV'); }
+        }
+        await coleccion().doc(p.id).update({ estado: fallos.length ? 'revisar' : 'publicada', resultado: [...hechos, ...fallos].join(' · ') });
+    }
+
+    el('contenido-list').addEventListener('click', async (e) => {
+        const boton = e.target.closest('[data-accion]');
+        if (!boton) return;
+        const div = boton.closest('article');
+        const p = propuestas.find(x => x.id === div.dataset.id);
+        const botones = div.querySelectorAll('button');
+        const texto = boton.innerText;
+        botones.forEach(b => { b.disabled = true; });
+        div.querySelector('[data-aviso]').classList.add('hidden');
+        try {
+            if (boton.dataset.accion === 'aprobar') { boton.innerText = 'Publicando...'; await aprobar(div, p); }
+            if (boton.dataset.accion === 'cambiar') {
+                const nota = prompt('¿Qué quieres cambiar? Por ejemplo: usa otra foto, o un tono más formal.');
+                if (nota?.trim()) await tomar(p.id, { estado: 'cambio', nota: nota.trim().slice(0, 500) });
+            }
+            if (boton.dataset.accion === 'descartar' && confirm('¿Descartar esta propuesta? No se publicará.')) await tomar(p.id, { estado: 'descartada' });
+        } catch (error) {
+            console.error('Error en contenido:', error);
+            avisar(div, error.message);
+        } finally {
+            botones.forEach(b => { b.disabled = false; });
+            boton.innerText = texto;
+        }
+    });
+
+    // El computador que prepara el contenido usa una cuenta propia que solo puede crear propuestas
+    el('contenido-conectar').addEventListener('click', async () => {
+        if (!confirm('Se descargará un archivo para conectar el computador que prepara el contenido. El computador conectado antes dejará de funcionar. ¿Continuar?')) return;
+        const boton = el('contenido-conectar');
+        boton.disabled = true;
+        try {
+            const clave = [...crypto.getRandomValues(new Uint8Array(24))].map(n => n.toString(16).padStart(2, '0')).join('');
+            const { uid, correo } = await crearCuentaLimitada('contenido', clave, 'Generador de contenido');
+            const lote = db.batch();
+            (await db.collection('contenido_equipos').get()).forEach(d => lote.delete(d.ref));
+            lote.set(db.collection('contenido_equipos').doc(uid), { creado_en: ahora() });
+            await lote.commit();
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(new Blob([JSON.stringify({ correo, clave })], { type: 'application/json' }));
+            a.download = 'conexion-contenido.json';
+            a.click();
+            setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+        } catch (error) {
+            console.error('Error conectando el generador:', error);
+            alert('No se pudo crear la conexión: ' + error.message);
+        } finally { boton.disabled = false; }
+    });
+
+    window.detenerContenido = () => {
+        if (detener) detener();
+        detener = null;
+        imagenes.forEach(i => URL.revokeObjectURL(i.url));
+        imagenes = new Map();
+        propuestas = [];
+        el('contenido-list').replaceChildren();
+    };
+
+    window.iniciarContenido = () => {
+        window.detenerContenido();
+        detener = coleccion().orderBy('creada_en', 'desc').limit(40).onSnapshot(s => {
+            propuestas = s.docs.map(d => ({ ...d.data(), id: d.id }));
+            pintar();
+        }, error => {
+            console.error('Error al cargar contenido:', error);
+            el('contenido-list').innerHTML = '<p class="text-center text-red-400 py-10">No se pudo cargar el contenido.</p>';
+        });
+    };
+})();

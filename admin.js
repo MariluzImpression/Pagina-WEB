@@ -32,32 +32,37 @@ let IMGBB_API_KEY = "";
 let CLOUDINARY_CLOUD_NAME = "dab6vcwfv"; 
 let CLOUDINARY_UPLOAD_PRESET = "impression_videos";
 
+async function enviarAMake(tipo, data) {
+    if (!MAKE_WEBHOOK_URL) throw new Error("Las redes sociales no están configuradas");
+
+    // SOLUCIÓN DEFINITIVA PARA FACEBOOK REELS (Límite de 100-255 caracteres en Title)
+    let textoBase = data.nombre || data.titulo || "Publicación de Impression";
+    let tituloCorto = textoBase.substring(0, 95); // Seguro para cualquier red
+    let descLarga = data.titulo || textoBase; // El texto enriquecido completo
+
+    const payloadMake = {
+        tipo: tipo,
+        ...data,
+        titulo_corto: tituloCorto,
+        descripcion_larga: descLarga
+    };
+
+    const respuesta = await fetch(MAKE_WEBHOOK_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payloadMake)
+    });
+    if (!respuesta.ok) throw new Error(`Make respondió ${respuesta.status}`);
+}
+
 async function notificarMake(tipo, data) {
+    if (!MAKE_WEBHOOK_URL) {
+        console.warn("Webhook URL no configurada, se omite notificación a Make");
+        alert("Las redes sociales no están configuradas: no se envió la publicación.");
+        return;
+    }
     try {
-        if (!MAKE_WEBHOOK_URL) {
-            console.warn("Webhook URL no configurada, se omite notificación a Make");
-            alert("Las redes sociales no están configuradas: no se envió la publicación.");
-            return;
-        }
-
-        // SOLUCIÓN DEFINITIVA PARA FACEBOOK REELS (Límite de 100-255 caracteres en Title)
-        let textoBase = data.nombre || data.titulo || "Publicación de Impression";
-        let tituloCorto = textoBase.substring(0, 95); // Seguro para cualquier red
-        let descLarga = data.titulo || textoBase; // El texto enriquecido completo
-
-        const payloadMake = {
-            tipo: tipo,
-            ...data,
-            titulo_corto: tituloCorto,
-            descripcion_larga: descLarga
-        };
-
-        const respuesta = await fetch(MAKE_WEBHOOK_URL, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(payloadMake)
-        });
-        if (!respuesta.ok) throw new Error(`Make respondió ${respuesta.status}`);
+        await enviarAMake(tipo, data);
     } catch(e) {
         console.error("Error al notificar a Make.com", e);
         alert("No se pudo confirmar el envío a redes sociales. Revisa en Make.com si llegó antes de repetirlo.");
@@ -88,7 +93,7 @@ const logoutBtn = document.getElementById('logout-btn');
 const formPosUsuario = document.getElementById('form-pos-usuario');
 
 // Crea la cuenta con una conexión aparte para no cerrar la sesión del administrador
-async function crearCuentaCajero(usuario, clave, nombre) {
+async function crearCuentaLimitada(usuario, clave, nombre) {
     const aparte = firebase.initializeApp(firebaseConfig, 'alta-' + Date.now());
     try {
         const authAparte = aparte.auth();
@@ -124,7 +129,7 @@ formPosUsuario.addEventListener('submit', async (e) => {
             await db.collection('pos_users').doc(id).update({ nombre, timestamp: ahora });
         } else {
             // La cuenta anterior, si había, pierde el acceso al borrar su ficha
-            const { uid, correo } = await crearCuentaCajero(usuario, clave, nombre);
+            const { uid, correo } = await crearCuentaLimitada(usuario, clave, nombre);
             const batch = db.batch();
             if (id) batch.delete(db.collection('pos_users').doc(id));
             if (actual?.usuario && actual.usuario !== usuario) batch.delete(db.collection('usuarios_caja').doc(actual.usuario));
@@ -162,6 +167,7 @@ let detenerPosUsuarios = null;
 function detenerEscuchas() {
     if (detenerPosUsuarios) detenerPosUsuarios();
     window.detenerCaja();
+    window.detenerContenido();
     detenerPosUsuarios = null;
     posUsuarios = new Map();
 }
@@ -245,6 +251,7 @@ auth.onAuthStateChanged(async (user) => {
         cargarCatalogo();
         cargarPosUsuarios();
         window.iniciarCaja(); // caja-admin.js
+        window.iniciarContenido(); // contenido-admin.js
         if(window.cargarTV) cargarTV();
     } else {
         // No está conectado: Mostrar Login

@@ -174,6 +174,38 @@ service cloud.firestore {
           ['anulada', 'motivo_anulacion', 'anulada_en']);
     }
 
+    // Contenido diario. El computador que lo prepara tiene una cuenta con ficha en
+    // contenido_equipos: crea propuestas pendientes y las lee; nunca aprueba ni publica.
+    function esGenerador() {
+      return request.auth != null
+        && exists(/databases/$(database)/documents/contenido_equipos/$(request.auth.uid));
+    }
+    match /contenido_equipos/{id} {
+      allow read, write: if esAdmin();
+    }
+    match /contenido_propuestas/{id} {
+      allow read: if esAdmin() || esGenerador();
+      allow update, delete: if esAdmin();
+      allow create: if esGenerador()
+        && request.resource.data.keys().hasOnly(
+          ['estado', 'dia', 'titular', 'apoyo', 'texto', 'foto_id', 'articulo', 'tendencia',
+           'tendencia_fuente', 'motivo', 'reemplaza', 'creada_en'])
+        && request.resource.data.estado == 'pendiente'
+        && request.resource.data.titular is string
+        && request.resource.data.texto is string && request.resource.data.texto.size() < 2000
+        && request.resource.data.creada_en == request.time;
+
+      // Las imágenes entran en el mismo envío que su propuesta y no se reemplazan después.
+      match /archivos/{pieza} {
+        allow read, delete: if esAdmin();
+        allow create: if esGenerador() && pieza in ['red', 'tv']
+          && request.resource.data.keys().hasOnly(['jpg'])
+          && request.resource.data.jpg is bytes
+          && !exists(/databases/$(database)/documents/contenido_propuestas/$(id))
+          && existsAfter(/databases/$(database)/documents/contenido_propuestas/$(id));
+      }
+    }
+
     match /config/{id} {
       allow read, write: if esAdmin();
     }

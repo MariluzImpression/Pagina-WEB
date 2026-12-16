@@ -67,7 +67,7 @@
                 <h1 class="text-xl font-heading font-bold hidden md:block">Panel de Administración</h1>
             </div>
             <div class="flex items-center gap-4">
-                <span class="text-sm text-gray-400 font-medium" id="user-email">Cargando...</span>
+                <span class="hidden md:inline text-sm text-gray-400 font-medium" id="user-email">Cargando...</span>
                 <a href="pos.html" target="_blank" class="px-4 py-2 bg-cyan-600 hover:bg-cyan-500 text-white font-bold rounded-lg text-sm transition-colors flex items-center gap-2">
                     <i data-lucide="monitor" class="w-4 h-4"></i> Ir a Caja (POS)
                 </a>
@@ -89,6 +89,10 @@
                 <button class="tab-btn pb-2 text-cyan-400 font-bold hover:text-cyan-300 transition-colors whitespace-nowrap" data-tab="tab-pos-usuarios">Cajeros</button>
             </div>
             <div class="flex gap-6 border-b border-gray-800 overflow-x-auto">
+                <span class="pb-2 w-24 shrink-0 text-sm text-gray-400">Contenido</span>
+                <button class="tab-btn pb-2 text-pink-400 font-bold hover:text-pink-300 transition-colors whitespace-nowrap" data-tab="tab-contenido">Contenido por aprobar <span id="contenido-cuenta" class="hidden ml-1 px-2 bg-pink-600 text-white rounded-full text-sm"></span></button>
+            </div>
+            <div class="flex gap-6 border-b border-gray-800 overflow-x-auto">
                 <span class="pb-2 w-24 shrink-0 text-sm text-gray-400">Página web</span>
                 <button class="tab-btn active pb-2 text-gray-400 font-semibold hover:text-white transition-colors whitespace-nowrap" data-tab="tab-productos">Productos Destacados</button>
                 <button class="tab-btn pb-2 text-gray-400 font-semibold hover:text-white transition-colors whitespace-nowrap" data-tab="tab-promociones">Promociones</button>
@@ -98,6 +102,18 @@
                 <button class="tab-btn pb-2 text-green-400 font-bold hover:text-green-300 transition-colors whitespace-nowrap flex items-center gap-2" data-tab="tab-tv"><i data-lucide="tv" class="w-4 h-4"></i> Pantalla TV</button>
             </div>
             </nav>
+
+            <!-- Pestaña: Contenido diario -->
+            <div id="tab-contenido" class="tab-content hidden">
+                <h2 class="text-2xl font-bold font-heading mb-2">Contenido por aprobar</h2>
+                <p class="text-gray-400 mb-6">Nada se publica hasta que lo apruebes.</p>
+                <div id="contenido-list" class="flex flex-col gap-6"></div>
+                <details class="mt-8 border-t border-gray-800 pt-4"><summary class="cursor-pointer py-2 text-white font-semibold">Historial</summary>
+                    <ul id="contenido-historial" class="divide-y divide-gray-800"></ul></details>
+                <details class="border-t border-gray-800 pt-4 mt-4"><summary class="cursor-pointer py-2 text-white font-semibold">Conectar el computador que prepara el contenido</summary>
+                    <p class="text-sm text-gray-300 my-3">Hazlo desde ese computador, una sola vez. No compartas el archivo que se descarga.</p>
+                    <button id="contenido-conectar" class="px-4 py-3 bg-gray-800 hover:bg-gray-700 text-white font-semibold rounded-lg">Descargar archivo de conexión</button></details>
+            </div>
 
             <!-- Pestaña: Productos -->
             <div id="tab-productos" class="tab-content">
@@ -741,6 +757,7 @@
 
     <!-- Conexión con Firebase y Lógica del Panel -->
     <script defer src="caja-admin.js?v=1.0"></script>
-    <script defer src="admin.js?v=2.4"></script>
+    <script defer src="contenido-admin.js?v=1.0"></script>
+    <script defer src="admin.js?v=2.5"></script>
 </body>
 </html>
