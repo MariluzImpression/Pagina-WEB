@@ -27,7 +27,7 @@ Para actualizar, abre de nuevo `Instalar.cmd` desde la versión nueva.
 - ChatGPT solo elige foto y textos. El precio sale del catálogo, se rechaza cualquier precio escrito por ChatGPT y no se usan precios menores de $500.
 - El diseño y el movimiento están en `../pieza-animada.js`: tres efectos (`revelar`, `collage`, `ritmo`). La TV lo dibuja en vivo a la resolución de la pantalla, que es vertical. Para redes se graba cuadro a cuadro en MP4 de 1080 × 1920 y 9 segundos, con Chrome o Edge y sin programas de pago.
 - Las fotos no se alteran: se colocan completas y solo se acercan o se mueven.
-- El Reel sale sin sonido. La música se agrega en Instagram.
+- El Reel sale sin sonido. Falta incorporar música con licencia para uso comercial.
 - La foto y el video quedan privados en Firestore hasta aprobarlos. Al aprobar, el video se sube a Cloudinary y sale por Make; la foto se sube a ImgBB y va a `tv_cartelera`. Luego se borran de Firestore. La TV conserva las últimas 5 piezas diarias.
 - Si una propuesta queda en **Revisar antes de repetir**, mira primero las redes: pudo haberse publicado.
 
