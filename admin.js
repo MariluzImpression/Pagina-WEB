@@ -692,7 +692,8 @@ window.editarServicio = async (id) => {
 const formGaleria = document.getElementById('form-galeria');
 
 // Función auxiliar para redimensionar y convertir a Base64
-function resizeImageAndGetBase64(file, maxWidth = 800) {
+// 1440 px cubre Instagram y Facebook sin que tengan que ampliar la foto
+function resizeImageAndGetBase64(file, maxWidth = 1440, calidad = 0.9) {
     return new Promise((resolve, reject) => {
         const reader = new FileReader();
         reader.onload = (e) => {
@@ -712,9 +713,10 @@ function resizeImageAndGetBase64(file, maxWidth = 800) {
                 const ctx = canvas.getContext('2d');
                 ctx.fillStyle = '#ffffff'; // JPEG no tiene transparencia: sin esto el fondo sale negro
                 ctx.fillRect(0, 0, width, height);
+                ctx.imageSmoothingQuality = 'high';
                 ctx.drawImage(img, 0, 0, width, height);
-                // Comprimir a JPEG 0.8 para no ocupar tanto espacio
-                resolve(canvas.toDataURL('image/jpeg', 0.8));
+                // Comprimir para no ocupar tanto espacio
+                resolve(canvas.toDataURL('image/jpeg', calidad));
             };
             img.onerror = reject;
             img.src = e.target.result;
@@ -777,7 +779,8 @@ async function uploadMedia(file, onProgress) {
             }
         } catch (err) {
             console.warn("Fallo al subir a ImgBB", err);
-            const fallbackUrl = await resizeImageAndGetBase64(file);
+            // Esta copia se guarda dentro de Firestore (máximo 1 MB por documento)
+            const fallbackUrl = await resizeImageAndGetBase64(file, 800, 0.8);
             return { url: fallbackUrl, tipo_media: 'imagen' };
         }
     }
