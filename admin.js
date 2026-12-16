@@ -84,52 +84,77 @@ const loginError = document.getElementById('login-error');
 const userEmailDisplay = document.getElementById('user-email');
 const logoutBtn = document.getElementById('logout-btn');
 
-// ================= USUARIOS POS =================
+// ================= CAJEROS =================
 const formPosUsuario = document.getElementById('form-pos-usuario');
 
-// Guardar POS Usuario
+// Crea la cuenta con una conexión aparte para no cerrar la sesión del administrador
+async function crearCuentaCajero(usuario, clave, nombre) {
+    const aparte = firebase.initializeApp(firebaseConfig, 'alta-' + Date.now());
+    try {
+        const authAparte = aparte.auth();
+        await authAparte.setPersistence(firebase.auth.Auth.Persistence.NONE);
+        // El correo es interno: nunca recibe mensajes. Lleva un sufijo porque cambiar la contraseña crea otra cuenta
+        const correo = `${usuario}.${Date.now().toString(36)}@caja.impressioncolombia.com`;
+        const { user } = await authAparte.createUserWithEmailAndPassword(correo, clave);
+        await user.updateProfile({ displayName: nombre });
+        return { uid: user.uid, correo };
+    } finally { await aparte.delete(); }
+}
+
 formPosUsuario.addEventListener('submit', async (e) => {
     e.preventDefault();
     const id = document.getElementById('pos-user-id').value;
+    const actual = posUsuarios.get(id);
     const btn = document.getElementById('btn-save-pos-usuario');
-    
+    const nombre = document.getElementById('pos-user-nombre').value.trim();
+    const usuario = document.getElementById('pos-user-usuario').value.trim().toLowerCase();
+    const clave = document.getElementById('pos-user-clave').value;
+
+    if (!nombre) return alert("Escribe el nombre.");
+    if (!/^[a-z0-9._-]{3,20}$/.test(usuario)) return alert("El usuario lleva de 3 a 20 letras o números, sin espacios ni tildes.");
+    if (clave ? clave.length < 8 : !actual?.usuario) return alert("La contraseña debe tener mínimo 8 caracteres.");
+    if (!clave && usuario !== actual.usuario) return alert("Para cambiar el usuario, escribe también una contraseña nueva.");
+    if ([...posUsuarios].some(([otro, d]) => otro !== id && d.usuario === usuario)) return alert("Ese usuario ya existe. Elige otro.");
+
+    btn.innerText = 'Guardando...';
+    btn.disabled = true;
     try {
-        btn.innerText = 'Guardando...';
-        btn.disabled = true;
-
-        const data = {
-            nombre: document.getElementById('pos-user-nombre').value.trim(),
-            pin: document.getElementById('pos-user-pin').value.trim(),
-            timestamp: firebase.firestore.FieldValue.serverTimestamp()
-        };
-
-        if (!data.nombre || !/^\d{4,6}$/.test(data.pin)) {
-            alert("Escribe el nombre y un PIN de 4 a 6 números.");
-            return;
-        }
-
-        // El PIN identifica al cajero: no puede repetirse, tampoco al editar
-        const pinCheck = await db.collection("pos_users").where("pin", "==", data.pin).get();
-        if (pinCheck.docs.some(doc => doc.id !== id)) {
-            alert("Ese PIN ya está en uso. Por favor, elige otro.");
-            return;
-        }
-
-        if (id) {
-            await db.collection("pos_users").doc(id).update(data);
+        const ahora = firebase.firestore.FieldValue.serverTimestamp();
+        if (!clave) {
+            await db.collection('pos_users').doc(id).update({ nombre, timestamp: ahora });
         } else {
-            await db.collection("pos_users").add(data);
+            // La cuenta anterior, si había, pierde el acceso al borrar su ficha
+            const { uid, correo } = await crearCuentaCajero(usuario, clave, nombre);
+            const batch = db.batch();
+            if (id) batch.delete(db.collection('pos_users').doc(id));
+            if (actual?.usuario && actual.usuario !== usuario) batch.delete(db.collection('usuarios_caja').doc(actual.usuario));
+            batch.set(db.collection('pos_users').doc(uid), { nombre, usuario, timestamp: ahora });
+            batch.set(db.collection('usuarios_caja').doc(usuario), { correo });
+            await batch.commit();
         }
-        
         window.closeModal('pos-usuario'); // La lista se actualiza sola (onSnapshot)
     } catch (error) {
-        console.error("Error al guardar usuario POS:", error);
-        alert("Error al guardar: " + error.message);
+        console.error("Error al guardar cajero:", error);
+        alert(error.code === 'auth/weak-password' ? "Esa contraseña es muy fácil. Elige otra." : "No se pudo guardar: " + error.message);
     } finally {
         btn.innerText = 'Guardar';
         btn.disabled = false;
     }
 });
+
+async function eliminarCajero(id) {
+    const d = posUsuarios.get(id);
+    if (!d || !confirm(`¿Quitar a ${d.nombre}? Ya no podrá entrar a la caja. Sus ventas se conservan.`)) return;
+    try {
+        const batch = db.batch();
+        batch.delete(db.collection('pos_users').doc(id));
+        if (d.usuario) batch.delete(db.collection('usuarios_caja').doc(d.usuario));
+        await batch.commit();
+    } catch (error) {
+        console.error("Error al quitar cajero:", error);
+        alert("No se pudo quitar: " + error.message);
+    }
+}
 
 let posUsuarios = new Map();
 let detenerPosUsuarios = null;
@@ -161,12 +186,12 @@ function cargarPosUsuarios() {
                         </div>
                         <div>
                             <h4 class="font-bold text-white">${escapeHTML(d.nombre)}</h4>
-                            <p class="text-xs text-gray-500">PIN: ${'•'.repeat(String(d.pin || '').length)}</p>
+                            <p class="text-sm ${d.usuario ? 'text-gray-400' : 'text-yellow-400'}">${d.usuario ? 'Usuario: ' + escapeHTML(d.usuario) : 'Falta asignarle usuario y contraseña'}</p>
                         </div>
                     </div>
                     <div class="flex gap-2">
-                        <button onclick="editPosUsuario('${doc.id}')" class="w-8 h-8 bg-blue-900 hover:bg-blue-800 text-blue-400 rounded flex items-center justify-center transition-colors"><i data-lucide="edit-2" class="w-4 h-4"></i></button>
-                        <button onclick="eliminarDoc('pos_users', '${doc.id}')" class="w-8 h-8 bg-red-900 hover:bg-red-800 text-red-400 rounded flex items-center justify-center transition-colors"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+                        <button onclick="editPosUsuario('${doc.id}')" aria-label="Editar" class="w-8 h-8 bg-blue-900 hover:bg-blue-800 text-blue-400 rounded flex items-center justify-center transition-colors"><i data-lucide="edit-2" class="w-4 h-4"></i></button>
+                        <button onclick="eliminarCajero('${doc.id}')" aria-label="Quitar" class="w-8 h-8 bg-red-900 hover:bg-red-800 text-red-400 rounded flex items-center justify-center transition-colors"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
                     </div>
                 </div>
             `;
@@ -185,7 +210,7 @@ function editPosUsuario(id) {
     window.openModal('pos-usuario', true);
     document.getElementById('pos-user-id').value = id;
     document.getElementById('pos-user-nombre').value = data.nombre || '';
-    document.getElementById('pos-user-pin').value = data.pin || '';
+    document.getElementById('pos-user-usuario').value = data.usuario || '';
 }
 
 // --- 1. LÓGICA DE AUTENTICACIÓN (LOGIN) ---

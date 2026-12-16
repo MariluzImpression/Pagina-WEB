@@ -167,9 +167,12 @@
             <!-- Pestaña: Usuarios POS -->
             <div id="tab-pos-usuarios" class="tab-content hidden">
                 <div class="flex justify-between items-center mb-6">
-                    <h2 class="text-2xl font-bold font-heading">Usuarios del POS (Cajeros)</h2>
+                    <div>
+                        <h2 class="text-2xl font-bold font-heading">Cajeros</h2>
+                        <p class="text-sm text-gray-400">Con su usuario y contraseña pueden abrir la caja en cualquier computador.</p>
+                    </div>
                     <button class="bg-cyan-600 hover:bg-cyan-500 px-4 py-2 rounded-lg font-bold flex items-center gap-2 text-sm transition-colors" onclick="openModal('pos-usuario')">
-                        <i data-lucide="user-plus" class="w-4 h-4"></i> Crear Usuario
+                        <i data-lucide="user-plus" class="w-4 h-4"></i> Agregar cajero
                     </button>
                 </div>
                 <div id="pos-usuarios-list" class="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -610,16 +613,21 @@
     <!-- Modal Usuario POS -->
     <div id="modal-pos-usuario" class="fixed inset-0 bg-black/80 backdrop-blur-sm z-[100] hidden flex items-center justify-center p-4">
         <div class="bg-gray-900 border border-gray-800 rounded-2xl w-full max-w-sm p-6">
-            <h3 class="text-xl font-bold mb-4 font-heading" id="modal-pos-usuario-title">Crear Usuario POS</h3>
+            <h3 class="text-xl font-bold mb-4 font-heading" id="modal-pos-usuario-title">Agregar cajero</h3>
             <form id="form-pos-usuario" class="flex flex-col gap-4">
                 <input type="hidden" id="pos-user-id">
                 <div>
-                    <label class="text-xs text-gray-400 mb-1 block">Nombre del Vendedor</label>
+                    <label class="text-sm text-gray-300 mb-1 block" for="pos-user-nombre">Nombre</label>
                     <input type="text" id="pos-user-nombre" placeholder="Ej: Carlos" class="w-full bg-gray-800 border border-gray-700 rounded-lg px-4 py-2 text-white" required>
                 </div>
                 <div>
-                    <label class="text-xs text-gray-400 mb-1 block">PIN de Acceso (4 a 6 dígitos)</label>
-                    <input type="password" inputmode="numeric" pattern="[0-9]{4,6}" title="Entre 4 y 6 números" autocomplete="new-password" id="pos-user-pin" placeholder="1234" class="w-full bg-gray-800 border border-gray-700 rounded-lg px-4 py-2 text-white" required minlength="4" maxlength="6">
+                    <label class="text-sm text-gray-300 mb-1 block" for="pos-user-usuario">Usuario</label>
+                    <input id="pos-user-usuario" maxlength="20" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="Ej.: laura" required class="w-full bg-gray-800 border border-gray-700 rounded-lg px-4 py-2 text-white">
+                </div>
+                <div>
+                    <label class="text-sm text-gray-300 mb-1 block" for="pos-user-clave">Contraseña (mínimo 8 caracteres)</label>
+                    <input type="password" id="pos-user-clave" autocomplete="new-password" class="w-full bg-gray-800 border border-gray-700 rounded-lg px-4 py-2 text-white">
+                    <p class="text-sm text-gray-400 mt-1">Al editar, déjala vacía para conservar la actual.</p>
                 </div>
                 <div class="flex justify-end gap-3 mt-4">
                     <button type="button" class="px-4 py-2 bg-gray-800 hover:bg-gray-700 rounded-lg font-bold transition-colors text-sm" onclick="closeModal('pos-usuario')">Cancelar</button>
@@ -704,7 +712,7 @@
             'catalogo': ['Añadir al Catálogo', 'Editar Artículo'],
             'articulo': ['Agregar artículo', 'Editar artículo'],
             'articulos-lote': ['Cargar varios artículos', 'Cargar varios artículos'],
-            'pos-usuario': ['Crear Usuario POS', 'Editar Usuario POS'],
+            'pos-usuario': ['Agregar cajero', 'Editar cajero'],
             'tv': ['Enviar a Pantalla TV', 'Enviar a Pantalla TV']
         };
 
@@ -733,6 +741,6 @@
 
     <!-- Conexión con Firebase y Lógica del Panel -->
     <script defer src="caja-admin.js?v=1.0"></script>
-    <script defer src="admin.js?v=2.3"></script>
+    <script defer src="admin.js?v=2.4"></script>
 </body>
 </html>

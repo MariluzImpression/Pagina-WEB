@@ -1,6 +1,6 @@
 // ============================================================
 // POS.JS — Caja de IMPRESSION
-// Versión: 4.0 — Artículos de caja, cobro guiado y turno con arqueo
+// Versión: 5.0 — Cada cajero entra con usuario y contraseña en cualquier equipo
 // ============================================================
 
 const firebaseConfig = {
@@ -84,12 +84,8 @@ let escuchas = [];
 let itemEnCurso = null;
 
 // ============================================================
-// 1. ACCESO: EQUIPO Y PIN
+// 1. ACCESO CON USUARIO Y CONTRASEÑA
 // ============================================================
-let pinFailures = 0;
-let pinLockUntil = 0;
-const MAX_PIN_FAILURES = 5;
-
 const MENSAJES = [
     "¡Hoy es un gran día para impresionar!", "Tu energía mueve el negocio. ¡A vender!",
     "Cada cliente que atiendes es una oportunidad de brillar.", "Sonríe, eres la primera cara de IMPRESSION.",
@@ -99,66 +95,65 @@ const MENSAJES = [
     "Un cliente bien atendido siempre vuelve.", "¡La caja te espera!"
 ];
 
-// Sin sesión se pide vincular el equipo; con sesión se pide el PIN del cajero.
-function mostrarAcceso(usuario) {
-    getEl('form-device').hidden = !!usuario;
-    getEl('pin-panel').hidden = !usuario;
-    getEl('login-subtitle').innerText = usuario ? 'Escribe tu PIN' : 'Vincula este equipo con la cuenta de la caja';
-    if (!usuario && loggedUser) salir();
-    if (usuario) getEl('pin-display').focus();
+function mostrarLogin(visible, texto) {
+    getEl('form-login').hidden = !visible;
+    getEl('login-subtitle').innerText = texto;
 }
 
-async function vincularEquipo(e) {
-    e.preventDefault();
-    const clave = getEl('device-password');
-    getEl('device-error').innerText = '';
-    await conBoton(getEl('btn-device'), 'Vinculando...', async () => {
-        try {
-            await auth.signInWithEmailAndPassword(getEl('device-email').value.trim(), clave.value);
-        } catch (error) {
-            console.error("Error al vincular el equipo:", error.code);
-            getEl('device-error').innerText = {
-                'auth/network-request-failed': 'Sin conexión. Verifica el internet.',
-                'auth/too-many-requests': 'Demasiados intentos. Espera unos minutos.',
-                'auth/user-disabled': 'La cuenta de la caja está desactivada.'
-            }[error.code] || 'Correo o contraseña incorrectos.';
-        } finally { clave.value = ''; }
-    });
-}
-
-async function loginPin(e) {
-    e.preventDefault();
-    const input = getEl('pin-display');
-    const error = getEl('login-error');
-    const pin = input.value.trim();
-    if (pin.length < 4) { error.innerText = "El PIN tiene mínimo 4 números."; return; }
-    if (Date.now() < pinLockUntil) {
-        error.innerText = `Demasiados intentos. Espera ${Math.ceil((pinLockUntil - Date.now()) / 1000)} segundos.`;
+// Firebase avisa aquí al iniciar, al entrar y al salir.
+async function alCambiarSesion(usuario) {
+    if (!usuario) {
+        if (loggedUser) limpiarSesion();
+        mostrarLogin(true, 'Entra con tu usuario y contraseña');
+        getEl('login-usuario').focus();
         return;
     }
+    mostrarLogin(false, 'Abriendo la caja...');
+    let nombre = usuario.displayName;
+    try {
+        // Solo los cajeros y el administrador pueden leer el estado de la caja
+        const [perfil] = await Promise.all([db.collection('pos_users').doc(usuario.uid).get(), estadoRef.get()]);
+        if (perfil.exists) nombre = perfil.data().nombre;
+    } catch (error) {
+        if (error.code === 'permission-denied') {
+            getEl('login-error').innerText = "Tu usuario ya no tiene acceso a la caja. Avisa al administrador.";
+            return auth.signOut();
+        }
+        console.warn("Se entra con los datos guardados en el equipo:", error.code);
+    }
+    if (auth.currentUser?.uid !== usuario.uid) return;
+    loggedUser = { id: usuario.uid, nombre: nombre || usuario.email.split('@')[0] };
+    entrar();
+}
+
+async function iniciarSesion(e) {
+    e.preventDefault();
+    const usuario = getEl('login-usuario').value.trim().toLowerCase();
+    const clave = getEl('login-clave');
+    const error = getEl('login-error');
     error.innerText = '';
-    await conBoton(getEl('btn-login-pin'), 'Revisando...', async () => {
+    if (!usuario || !clave.value) { error.innerText = "Escribe el usuario y la contraseña."; return; }
+    await conBoton(getEl('btn-login'), 'Entrando...', async () => {
         try {
-            const snap = await db.collection("pos_users").where("pin", "==", pin).limit(1).get();
-            if (!snap.empty) {
-                pinFailures = 0;
-                loggedUser = { id: snap.docs[0].id, nombre: snap.docs[0].data().nombre || 'Cajero' };
-                entrar();
-            } else if (snap.metadata.fromCache) {
-                error.innerText = "Sin conexión. Verifica el internet.";
-            } else if (++pinFailures >= MAX_PIN_FAILURES) {
-                pinLockUntil = Date.now() + 60_000;
-                pinFailures = 0;
-                error.innerText = "Demasiados intentos. Espera 60 segundos.";
-            } else {
-                error.innerText = `PIN incorrecto (${pinFailures} de ${MAX_PIN_FAILURES}).`;
+            let correo = usuario;
+            if (!usuario.includes('@')) {
+                // Los nombres de usuario nunca llevan /: evita rutas extrañas
+                const ficha = /^[a-z0-9._-]{3,20}$/.test(usuario)
+                    ? await db.collection('usuarios_caja').doc(usuario).get({ source: 'server' }) : null;
+                if (!ficha?.exists) { error.innerText = "Usuario o contraseña incorrectos."; return; }
+                correo = ficha.data().correo;
             }
+            await auth.signInWithEmailAndPassword(correo, clave.value);
+            getEl('login-usuario').value = '';
         } catch (err) {
-            console.error("Error al verificar PIN:", err);
-            error.innerText = err.code === 'permission-denied'
-                ? "Este equipo no tiene permiso de caja. Avisa al administrador."
-                : "Error de conexión. Verifica el internet.";
-        } finally { input.value = ''; }
+            console.error("Error al entrar:", err.code);
+            error.innerText = {
+                'auth/network-request-failed': "Sin conexión. Verifica el internet.",
+                'unavailable': "Sin conexión. Verifica el internet.",
+                'auth/too-many-requests': "Demasiados intentos. Espera unos minutos.",
+                'auth/user-disabled': "Este usuario está desactivado."
+            }[err.code] || "Usuario o contraseña incorrectos.";
+        } finally { clave.value = ''; }
     });
 }
 
@@ -174,11 +169,11 @@ function entrar() {
     getEl('search-input').focus();
 }
 
-// Sale al PIN. El turno sigue abierto para el siguiente cajero.
-function salir() {
+function limpiarSesion() {
     escuchas.forEach(parar => parar());
     escuchas = [];
     cargadas = new Set();
+    articulos = { pos_articulos: [], productos: [], catalogo: [] };
     loggedUser = turno = lastSale = null;
     turnoId = undefined;
     cart = [];
@@ -187,14 +182,16 @@ function salir() {
     getEl('pos-screen').hidden = true;
     getEl('login-screen').hidden = false;
     getEl('login-error').innerText = '';
-    getEl('pin-display').focus();
 }
 
-function cambiarCajero() {
-    if (cart.length && !confirm("La cuenta en curso se borrará. ¿Cambiar de cajero?")) return;
+// El turno sigue abierto para el siguiente cajero.
+function cerrarSesion() {
+    // Lo pendiente se envía con la sesión de quien vendió: salir antes lo dejaría detenido
+    if (pendientes) return avisar("Hay ventas sin enviar. Espera a que vuelva el internet antes de salir.", 5000);
+    if (cart.length && !confirm("La cuenta en curso se borrará. ¿Salir?")) return;
     cart = [];
     guardarCuenta();
-    salir();
+    auth.signOut();
 }
 
 // La cuenta en curso sobrevive si se recarga la página
@@ -224,7 +221,8 @@ function escucharDatos() {
             avisar("No se pudieron cargar algunos artículos. Recarga la página.", 6000);
         }));
     }
-    escuchas.push(estadoRef.onSnapshot(snap => {
+    // Con los cambios de metadatos se sabe cuándo el servidor confirma que no hay turno
+    escuchas.push(estadoRef.onSnapshot({ includeMetadataChanges: true }, snap => {
         // Sin internet y sin copia local no se sabe si hay turno: esperar al servidor
         if (!snap.exists && snap.metadata.fromCache) return pintarTurno();
         const id = snap.exists ? snap.data().turno_id : null;
@@ -763,7 +761,7 @@ async function guardarCierre(e) {
                 });
                 tx.set(estadoRef, { turno_id: null });
             }), 15000);
-            salir();
+            auth.signOut();
             avisar("Caja cerrada. ¡Buen trabajo!", 5000);
         } catch (error) {
             console.error("Error al cerrar la caja:", error);
@@ -776,17 +774,7 @@ async function guardarCierre(e) {
 // ============================================================
 // 7. EVENTOS
 // ============================================================
-getEl('form-device').addEventListener('submit', vincularEquipo);
-getEl('login-form-pin').addEventListener('submit', loginPin);
-getEl('teclado').addEventListener('click', e => {
-    const b = e.target.closest('button[type="button"]');
-    if (!b) return;
-    const input = getEl('pin-display');
-    input.value = 'borrar' in b.dataset ? input.value.slice(0, -1) : (input.value + b.innerText).slice(0, 6);
-});
-getEl('btn-unlink').addEventListener('click', () => {
-    if (confirm("Para volver a usar la caja aquí necesitarás el correo y la contraseña. ¿Desvincular este equipo?")) auth.signOut();
-});
+getEl('form-login').addEventListener('submit', iniciarSesion);
 
 getEl('category-tabs').addEventListener('click', e => {
     const b = e.target.closest('button');
@@ -844,7 +832,7 @@ getEl('li-nueva').addEventListener('click', () => getEl('dlg-listo').close());
 getEl('dlg-listo').addEventListener('close', () => getEl('search-input').focus());
 
 getEl('form-apertura').addEventListener('submit', abrirCaja);
-getEl('ap-salir').addEventListener('click', cambiarCajero);
+getEl('ap-salir').addEventListener('click', cerrarSesion);
 getEl('dlg-apertura').addEventListener('cancel', e => e.preventDefault());
 getEl('btn-movimiento').addEventListener('click', () => {
     abrirVentana('dlg-movimiento');
@@ -863,7 +851,7 @@ getEl('ve-lista').addEventListener('click', e => {
 });
 getEl('btn-cierre').addEventListener('click', abrirCierre);
 getEl('form-cierre').addEventListener('submit', guardarCierre);
-getEl('btn-salir').addEventListener('click', cambiarCajero);
+getEl('btn-salir').addEventListener('click', cerrarSesion);
 
 // Campos de dinero: solo números, con puntos de miles mientras se escribe
 document.addEventListener('input', e => {
@@ -883,4 +871,4 @@ window.addEventListener('online', pintarTurno);
 window.addEventListener('offline', pintarTurno);
 window.addEventListener('beforeunload', e => { if (pendientes) e.preventDefault(); });
 
-auth.onAuthStateChanged(mostrarAcceso);
+auth.onAuthStateChanged(alCambiarSesion);

@@ -1,7 +1,6 @@
 rules_version = '2';
 
-// Reglas de Firestore de IMPRESSION. Antes de publicarlas, lee seguridad/README.md:
-// la caja debe estar vinculada antes, o dejará de funcionar.
+// Reglas de Firestore de IMPRESSION. Se publican aparte de la web: lee seguridad/README.md.
 service cloud.firestore {
   match /databases/{database}/documents {
 
@@ -11,8 +10,11 @@ service cloud.firestore {
       return request.auth != null
         && request.auth.uid in ['XLOw7ATL57MpvrCNIkruseyXQnx1']; // administracion@
     }
+    // Un cajero es una cuenta con ficha en pos_users, que solo crea el administrador.
+    // Al borrar la ficha pierde el acceso de inmediato.
     function esCaja() {
-      return request.auth != null && request.auth.uid in ['caja-mostrador'];
+      return request.auth != null && (request.auth.uid == 'caja-mostrador'
+        || exists(/databases/$(database)/documents/pos_users/$(request.auth.uid)));
     }
     // El administrador también puede abrir la caja y vender desde su equipo.
     function operaCaja() {
@@ -55,10 +57,16 @@ service cloud.firestore {
       allow write: if esAdmin();
     }
 
-    // PIN de cajeros: la caja consulta de a uno, nunca la lista completa.
     match /pos_users/{id} {
       allow read, write: if esAdmin();
-      allow list: if esCaja() && request.query.limit <= 1;
+      allow get: if request.auth != null && request.auth.uid == id;
+    }
+
+    // Traduce el usuario al correo interno de su cuenta, antes de iniciar sesión.
+    // Se consulta de a uno; la lista solo la ve el administrador.
+    match /usuarios_caja/{usuario} {
+      allow get: if true;
+      allow list, write: if esAdmin();
     }
 
     // Artículos que solo se venden en la caja; no salen en la página web.
@@ -110,6 +118,7 @@ service cloud.firestore {
         && request.resource.data.estado == 'abierto'
         && request.resource.data.base is number && request.resource.data.base >= 0
         && request.resource.data.abierto_por is string
+        && request.resource.data.abierto_por_id == request.auth.uid
         && request.resource.data.abierto_en == request.time
         && getAfter(rutaEstado()).data.turno_id == id;
       allow update: if operaCaja()
@@ -134,6 +143,7 @@ service cloud.firestore {
         && request.resource.data.tipo in ['entrada', 'salida']
         && request.resource.data.monto is number && request.resource.data.monto > 0
         && request.resource.data.motivo is string && request.resource.data.motivo.size() > 0
+        && request.resource.data.vendedor_id == request.auth.uid
         && request.resource.data.vendedor_nombre is string
         && request.resource.data.timestamp == request.time;
     }
@@ -147,7 +157,7 @@ service cloud.firestore {
           ['turno_id', 'vendedor_id', 'vendedor_nombre', 'total', 'metodo_pago', 'pagos',
            'recibido', 'nota', 'articulos', 'fecha_equipo', 'timestamp'])
         && esTurnoAbierto(request.resource.data.turno_id)
-        && request.resource.data.vendedor_id is string
+        && request.resource.data.vendedor_id == request.auth.uid
         && request.resource.data.vendedor_nombre is string
         && request.resource.data.total is number
         && request.resource.data.total >= 0

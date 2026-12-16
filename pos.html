@@ -7,7 +7,7 @@
     <title>IMPRESSION | Caja</title>
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@700;800&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="pos.css?v=4.0">
+    <link rel="stylesheet" href="pos.css?v=5.0">
 
     <!-- Firebase COMPAT (carga síncrona, antes de pos.js) -->
     <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
@@ -23,28 +23,12 @@
         <h1>Caja</h1>
         <p id="login-subtitle" class="ayuda">Conectando...</p>
 
-        <!-- Vincular equipo: solo la primera vez en cada computador de caja -->
-        <form id="form-device" hidden>
-            <div class="campo"><label for="device-email">Correo de la caja</label><input id="device-email" type="email" autocomplete="username" required></div>
-            <div class="campo"><label for="device-password">Contraseña</label><input id="device-password" type="password" autocomplete="current-password" required></div>
-            <p id="device-error" class="error campo" role="alert"></p>
-            <button type="submit" id="btn-device" class="btn btn-accion ancho">Vincular este equipo</button>
+        <form id="form-login" hidden>
+            <div class="campo"><label for="login-usuario">Usuario</label><input id="login-usuario" autocomplete="username" autocapitalize="none" spellcheck="false"></div>
+            <div class="campo"><label for="login-clave">Contraseña</label><input id="login-clave" type="password" autocomplete="current-password"></div>
+            <p id="login-error" class="error campo" role="alert"></p>
+            <button type="submit" id="btn-login" class="btn btn-accion ancho">Entrar</button>
         </form>
-
-        <div id="pin-panel" hidden>
-            <form id="login-form-pin">
-                <input id="pin-display" type="password" inputmode="numeric" maxlength="6" aria-label="PIN de cajero" autocomplete="off">
-                <div class="teclado" id="teclado">
-                    <button type="button">1</button><button type="button">2</button><button type="button">3</button>
-                    <button type="button">4</button><button type="button">5</button><button type="button">6</button>
-                    <button type="button">7</button><button type="button">8</button><button type="button">9</button>
-                    <button type="button" data-borrar aria-label="Borrar">⌫</button><button type="button">0</button><button type="submit" aria-label="Ingresar">✓</button>
-                </div>
-                <p id="login-error" class="error campo" role="alert"></p>
-                <button type="submit" id="btn-login-pin" class="btn btn-accion ancho">Ingresar</button>
-            </form>
-            <button type="button" id="btn-unlink" class="btn-texto">Desvincular este equipo</button>
-        </div>
     </div>
 </div>
 
@@ -56,7 +40,7 @@
         <button class="btn" id="btn-ventas">Ventas del turno</button>
         <button class="btn" id="btn-movimiento">Entrada o salida</button>
         <button class="btn" id="btn-cierre">Cerrar caja</button>
-        <button class="btn" id="btn-salir">Cambiar cajero</button>
+        <button class="btn" id="btn-salir">Salir</button>
     </header>
     <p id="aviso" class="aviso" role="status" hidden></p>
 
@@ -98,7 +82,7 @@
         <p class="ayuda">Cuenta los billetes y monedas que hay en el cajón para dar cambio.</p>
         <div class="campo"><label for="ap-base">Dinero en el cajón</label><input id="ap-base" class="dinero" inputmode="numeric" data-dinero placeholder="$0" autocomplete="off"></div>
         <p class="error" role="alert"></p>
-        <div class="acciones"><button type="button" class="btn" id="ap-salir">Cambiar cajero</button><button class="btn btn-accion">Abrir caja</button></div>
+        <div class="acciones"><button type="button" class="btn" id="ap-salir">Salir</button><button class="btn btn-accion">Abrir caja</button></div>
     </form>
 </dialog>
 
@@ -197,6 +181,6 @@
 <p id="toast" role="status" popover="manual"></p>
 <div id="ticket-print"></div>
 
-<script src="pos.js?v=4.0"></script>
+<script src="pos.js?v=5.0"></script>
 </body>
 </html>

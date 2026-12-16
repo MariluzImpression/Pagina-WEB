@@ -40,10 +40,6 @@ input, textarea { width: 100%; min-height: 48px; padding: .6rem .9rem; border: 1
 .logo { background: #161721; border-radius: 10px; padding: .5rem .8rem; height: 58px; max-width: 100%; object-fit: contain; }
 .tarjeta h1 { margin: 1.1rem 0 .3rem; font-size: 1.6rem; }
 .tarjeta .ayuda { margin-bottom: 1.2rem; }
-#pin-display { text-align: center; font-size: 2rem; letter-spacing: .4em; }
-.teclado { display: grid; grid-template-columns: repeat(3, 1fr); gap: .5rem; margin: .8rem 0; }
-.teclado button { min-height: 58px; font-size: 1.4rem; font-weight: 700; border: 1px solid var(--linea); border-radius: 12px; background: var(--fondo); }
-.teclado button:active { background: var(--linea); }
 
 /* Caja */
 #pos-screen { height: 100vh; height: 100dvh; display: grid; grid-template-rows: auto auto 1fr; }
