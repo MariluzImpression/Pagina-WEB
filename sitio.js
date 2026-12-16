@@ -46,6 +46,27 @@
         });
     }, { rootMargin: '0px 0px -60px 0px' });
 
+    // Cloudinary entrega una copia ligera con solo cambiar la dirección; el original no se toca.
+    // Si el video no es de Cloudinary, se usa tal cual.
+    const VIDEO_CLOUDINARY = /^(https:\/\/res\.cloudinary\.com\/[^/]+\/video\/upload\/)(v\d+\/.+)\.\w+$/;
+
+    // Las tarjetas miden hasta unos 400 px: 720 sobra en pantallas normales, y los
+    // celulares y pantallas de alta definición reciben 1080 para no perder nitidez.
+    const ANCHO_TARJETA = Math.min(window.innerWidth, 400) * (window.devicePixelRatio || 1) > 720 ? 1080 : 720;
+
+    function videoLigero(url, ajustes) {
+        return String(url || '').replace(VIDEO_CLOUDINARY, `$1c_limit,vc_h264,${ajustes}/$2.mp4`);
+    }
+
+    function portadaVideo(url) {
+        return VIDEO_CLOUDINARY.test(url || '') ? url.replace(VIDEO_CLOUDINARY, `$1so_0,q_auto,c_limit,w_${ANCHO_TARJETA}/$2.jpg`) : '';
+    }
+
+    // Si la copia ligera falla, reproduce el original una sola vez
+    function usarOriginalSiFalla(video, original) {
+        video.addEventListener('error', () => { video.src = original; video.play().catch(() => {}); }, { once: true });
+    }
+
     // Los videos se descargan y reproducen solo mientras se ven
     const observadorVideo = new IntersectionObserver((entradas) => {
         entradas.forEach(e => {
@@ -56,7 +77,10 @@
 
     function activarContenido(raiz) {
         raiz.querySelectorAll('.reveal:not(.active)').forEach(el => observadorReveal.observe(el));
-        raiz.querySelectorAll('video[data-auto]').forEach(v => observadorVideo.observe(v));
+        raiz.querySelectorAll('video[data-auto]').forEach(v => {
+            observadorVideo.observe(v);
+            if (v.dataset.original !== v.getAttribute('src')) usarOriginalSiFalla(v, v.dataset.original);
+        });
         raiz.querySelectorAll('img[data-respaldo]').forEach(img => {
             const usarRespaldo = () => { img.onerror = null; img.src = img.dataset.respaldo; };
             if (!img.getAttribute('src') || (img.complete && !img.naturalWidth && img.loading !== 'lazy')) usarRespaldo();
@@ -274,7 +298,11 @@
             medio.className = 'w-full h-full object-contain';
             if (a.tipo === 'video') { medio.controls = true; medio.autoplay = true; medio.playsInline = true; }
             else medio.alt = a.nombre;
-            medio.src = a.imagen;
+            medio.src = a.tipo === 'video' ? videoLigero(a.imagen, 'q_auto:best,w_1080') : a.imagen;
+            if (a.tipo === 'video') {
+                medio.poster = portadaVideo(a.imagen);
+                if (medio.src !== a.imagen) usarOriginalSiFalla(medio, a.imagen);
+            }
             marco.appendChild(medio);
         } else {
             marco.innerHTML = '<div class="w-full h-full flex items-center justify-center text-gray-500"><i data-lucide="image" class="w-20 h-20"></i></div>';
@@ -328,7 +356,7 @@
 
     function media(d, clases, texto) {
         const src = escapeHTML(d.imagen || '');
-        if (d.tipo_media === 'video') return `<video data-auto src="${src}" loop muted playsinline preload="none" class="${clases}"></video>`;
+        if (d.tipo_media === 'video') return `<video data-auto src="${escapeHTML(videoLigero(d.imagen, `q_auto,w_${ANCHO_TARJETA},ac_none`))}" data-original="${src}" poster="${escapeHTML(portadaVideo(d.imagen))}" loop muted playsinline preload="none" class="${clases}"></video>`;
         return `<img src="${src}" data-respaldo="https://placehold.co/400x300?text=IMPRESSION" loading="lazy" decoding="async" alt="${escapeHTML(texto)}" class="${clases}">`;
     }
 
