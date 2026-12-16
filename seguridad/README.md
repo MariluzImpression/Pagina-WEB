@@ -6,7 +6,7 @@ Estado: **preparado, sin publicar**.
 
 1. Cada computador de caja se vincula una sola vez en `pos.html` con el correo y la contraseña de la cuenta de la caja. La sesión queda guardada en ese navegador.
 2. Cada cajero sigue entrando con su PIN. El PIN indica quién vende; lo que protege los datos es la sesión del equipo.
-3. `firestore.rules` consulta el documento `roles/{uid}` de cada cuenta. Una cuenta sin rol solo puede ver lo mismo que un visitante.
+3. `firestore.rules` reconoce al administrador y a la caja por su UID de Firebase Authentication. Cualquier otra cuenta solo puede ver lo mismo que un visitante. Para autorizar otra, agrega su UID a `esAdmin()` o `esCaja()` y vuelve a publicar las reglas.
 
 | | Visitante | Caja | Administrador |
 |---|---|---|---|
@@ -15,28 +15,24 @@ Estado: **preparado, sin publicar**.
 | PIN de cajeros | No | Consultar uno a la vez | Todo |
 | Ventas | No | Registrar | Ver |
 | `config` (claves) | No | No | Todo |
-| `roles` | No | No | No (solo desde la consola) |
 
 ## Activación, en este orden
 
-Hazla con la caja cerrada. Si publicas las reglas antes de terminar los pasos 1 a 5, el panel o la caja dejarán de funcionar.
+Hazla con la caja cerrada. Si publicas las reglas antes de vincular la caja, dejará de funcionar.
 
-1. En la consola de Firebase, abre Firestore > Reglas y guarda una copia de las reglas actuales fuera del repositorio. Si mencionan colecciones que no están en `firestore.rules`, agrégalas antes de seguir.
-2. En Authentication > Users, crea una cuenta para la caja con una contraseña larga y exclusiva. No uses la del administrador.
-3. Copia el UID de cada cuenta. En Firestore crea la colección `roles`, con un documento por cuenta cuyo ID sea ese UID y un campo de texto `rol`:
-   - `admin` para cada cuenta que usa el panel;
-   - `caja` para la cuenta de la caja.
-4. Publica la versión web (`pos.html` y `pos.js` 3.2).
-5. En cada equipo abre `/pos`, vincúlalo y comprueba que un PIN entra.
-6. Publica el contenido de `firestore.rules` en Firestore > Reglas.
-7. Comprueba una venta, el historial del panel, la edición de un producto y la TV.
-8. Cambia todos los PIN desde el panel: los anteriores estuvieron expuestos.
+1. Guarda una copia de las reglas actuales fuera del repositorio.
+2. Crea en Authentication la cuenta de la caja con el UID `caja-mostrador`. La consola no permite elegir el UID; se hace con la API de administración.
+3. Publica la versión web (`pos.html` y `pos.js` 3.2). Funciona con las reglas anteriores y con las nuevas.
+4. En cada equipo abre `/pos`, vincúlalo y comprueba que un PIN entra.
+5. Publica `firestore.rules`.
+6. Comprueba una venta, el historial del panel, la edición de un producto y la TV.
+7. Cambia todos los PIN desde el panel: los anteriores estuvieron expuestos.
 
 ## Si algo falla
 
-- **Después del paso 6:** vuelve a publicar la copia de las reglas del paso 1. Los PIN quedarán expuestos otra vez hasta corregirlo.
+- **Después del paso 5:** vuelve a publicar la copia de las reglas del paso 1. Los PIN quedarán expuestos otra vez hasta corregirlo.
 - **La web:** `git revert` del commit de esta mejora. Restaura antes las reglas anteriores, porque la caja antigua no funciona con las nuevas.
-- **Equipo perdido o robado:** borra su documento en `roles`; pierde el acceso de inmediato. Como la cuenta es compartida, afecta a todas las cajas que la usan. Para cortar un solo equipo, crea una cuenta por equipo.
+- **Equipo perdido o robado:** quita `caja-mostrador` de `esCaja()` y publica las reglas para cortar el acceso. Afecta a todas las cajas, porque comparten la cuenta. Luego cambia la contraseña y vuelve a vincular los equipos.
 
 ## Límites conocidos
 

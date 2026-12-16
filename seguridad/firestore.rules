@@ -1,18 +1,19 @@
 rules_version = '2';
 
 // Reglas de Firestore de IMPRESSION. Antes de publicarlas, lee seguridad/README.md:
-// sin los documentos de "roles", ni el panel ni la caja podrán entrar.
+// la caja debe estar vinculada antes, o dejará de funcionar.
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // El rol vive en roles/{uid}, campo "rol": "admin" o "caja".
-    // Tener cuenta no basta: una cuenta sin rol no puede hacer nada más que un visitante.
-    function tieneRol(rol) {
+    // Permisos por UID de Firebase Authentication. Un UID no es secreto.
+    // Tener cuenta no basta: una que no esté aquí solo puede lo mismo que un visitante.
+    function esAdmin() {
       return request.auth != null
-        && get(/databases/$(database)/documents/roles/$(request.auth.uid)).data.rol == rol;
+        && request.auth.uid in ['XLOw7ATL57MpvrCNIkruseyXQnx1']; // administracion@
     }
-    function esAdmin() { return tieneRol('admin'); }
-    function esCaja() { return tieneRol('caja'); }
+    function esCaja() {
+      return request.auth != null && request.auth.uid in ['caja-mostrador'];
+    }
 
     // La caja solo puede descontar existencias, nunca precios ni otros datos.
     function soloDescuentaStock() {
@@ -20,11 +21,6 @@ service cloud.firestore {
         && resource.data.stock is number
         && request.resource.data.stock is number
         && request.resource.data.stock < resource.data.stock;
-    }
-
-    // Los roles solo se cambian desde la consola de Firebase.
-    match /roles/{uid} {
-      allow read, write: if false;
     }
 
     match /productos/{id} {
