@@ -54,8 +54,11 @@ try {
 
     Write-Host '4/5 Conexion con el panel...'
     $conexion = Join-Path $datos 'conexion-contenido.json'
-    $bajado = Get-ChildItem (Join-Path $env:USERPROFILE 'Downloads') -Filter 'conexion-contenido*.json' -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1
-    if ($bajado) { Move-Item $bajado.FullName $conexion -Force }
+    # Windows puede tener Descargas en otro sitio, por ejemplo dentro de OneDrive
+    $descargas = (New-Object -ComObject Shell.Application).Namespace('shell:Downloads').Self.Path
+    $bajado = Get-ChildItem $descargas, (Join-Path $env:USERPROFILE 'Downloads') -Filter 'conexion-contenido*.json' -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+    # Cada descarga anula la anterior: una vieja no debe reemplazar la que ya funciona
+    if ($bajado -and (-not (Test-Path $conexion) -or $bajado.LastWriteTime -gt (Get-Item $conexion).LastWriteTime)) { Move-Item $bajado.FullName $conexion -Force }
     if (-not (Test-Path $conexion)) { throw 'Falta el archivo de conexion. En el panel abre Contenido por aprobar, baja hasta "Conectar el computador" y descargalo. Luego vuelve a abrir Instalar.cmd.' }
 
     Write-Host '5/5 Horario...'
