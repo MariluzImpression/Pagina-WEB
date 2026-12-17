@@ -1,7 +1,7 @@
 // ============================================================
 // CONTENIDO-ADMIN.JS — Panel: aprobar el contenido diario
 // Las propuestas las crea contenido/generar.mjs. Nada se publica sin pulsar Aprobar.
-// Usa db, escapeHTML, crearCuentaLimitada, uploadMedia, enviarAMake y IMGBB_API_KEY de admin.js
+// Usa db, escapeHTML, crearCuentaLimitada, uploadMedia, enviarAMake y la cuenta de Cloudinary de admin.js
 // ============================================================
 (() => {
     const el = (id) => document.getElementById(id);
@@ -123,11 +123,13 @@
 
     async function subir(id, pieza) {
         const { blob } = await leerImagen(id, pieza);
+        // Cloudinary guarda el original sin recomprimirlo; ya recibe los videos
         const datos = new FormData();
-        datos.append('image', blob, `${id}-${pieza}.jpg`);
-        const r = await (await fetch(`https://api.imgbb.com/1/upload?key=${IMGBB_API_KEY}`, { method: 'POST', body: datos })).json();
-        if (!r.success) throw new Error('no se pudo subir la imagen');
-        return r.data.url;
+        datos.append('file', blob, `${id}-${pieza}.jpg`);
+        datos.append('upload_preset', CLOUDINARY_UPLOAD_PRESET);
+        const r = await (await fetch(`https://api.cloudinary.com/v1_1/${CLOUDINARY_CLOUD_NAME}/image/upload`, { method: 'POST', body: datos })).json().catch(() => ({}));
+        if (!r.secure_url) throw new Error('no se pudo subir la foto de la TV' + (r.error?.message ? ': ' + r.error.message : ''));
+        return r.secure_url;
     }
 
     async function ponerEnTV(url, pieza) {
