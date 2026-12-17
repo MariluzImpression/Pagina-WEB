@@ -1,12 +1,11 @@
 // Videos del celular para los Reels, con ffmpeg (gratuito). Encuadra en vertical, pasa el HDR del iPhone
-// a colores normales, pone encima el texto animado y conserva el sonido original.
+// a colores normales y pone encima el texto animado. Sale sin sonido: el audio en tendencia se agregará aparte.
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 
 export const EXTENSIONES = ['.mov', '.mp4', '.m4v'];
 const LIMITE = 6_000_000; // el panel recibe el video en Firestore: hasta 7 partes de 900 KB
-const AUDIO = 128_000;
 // HDR (HLG o PQ) a SDR: sin esto los videos del iPhone se ven lavados
 const TONO = 'zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv,format=yuv420p';
 
@@ -72,18 +71,17 @@ export function armar(ruta, info, { inicio, segundos, capas, fps = 30, destino }
         const final = paso === 2;
         ff(['-ss', String(inicio), '-t', String(segundos), '-i', ruta,
             '-framerate', String(fps), '-i', path.join(capas, 'capa-%04d.png'),
-            ...(info.audio ? [] : ['-f', 'lavfi', '-t', String(segundos), '-i', 'anullsrc=r=48000:cl=stereo']),
             '-filter_complex', `[0:v]${color(info)}scale=1080:1920:force_original_aspect_ratio=increase:flags=lanczos,crop=1080:1920,fps=${fps},setsar=1[v];[v][1:v]overlay=format=auto,format=yuv420p[o]`,
-            '-map', '[o]', ...(final ? ['-map', info.audio ? '0:a:0' : '2:a'] : []), '-t', String(segundos),
+            '-map', '[o]', '-an', '-t', String(segundos),
             '-c:v', 'libx264', '-preset', 'slow', '-profile:v', 'high', '-b:v', String(bits), '-maxrate', String(Math.round(bits * 1.5)), '-bufsize', String(bits * 2),
             '-g', String(fps * 2), '-pass', String(paso), '-passlogfile', log,
             '-color_primaries', 'bt709', '-color_trc', 'bt709', '-colorspace', 'bt709',
             ...(final
-                ? ['-c:a', 'aac', '-b:a', String(AUDIO), '-ar', '48000', '-af', `afade=t=in:d=0.2,afade=t=out:st=${Math.max(0, segundos - 0.6)}:d=0.6`, '-movflags', '+faststart', destino]
-                : ['-an', '-f', 'null', 'NUL'])]);
+                ? ['-movflags', '+faststart', destino]
+                : ['-f', 'null', 'NUL'])]);
     };
     // Dos pasadas: reparte la calidad para aprovechar todo el tamaño permitido
-    let bits = Math.min(10_000_000, Math.floor(LIMITE * 8 * .93 / segundos - AUDIO));
+    let bits = Math.min(10_000_000, Math.floor(LIMITE * 8 * .93 / segundos));
     for (let intento = 0; intento < 3; intento++) {
         pasar(bits, 1);
         pasar(bits, 2);
