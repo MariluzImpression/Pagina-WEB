@@ -14,6 +14,7 @@
     };
 
     let propuestas = [];
+    const listos = new Map(); // videos ya publicados, bajados de Cloudinary para TikTok
     let imagenes = new Map();
     let detener = null;
 
@@ -73,6 +74,7 @@
                     <p class="mb-2">${escapeHTML(p.tendencia)}</p><p class="mb-2">${escapeHTML(p.motivo)}</p>${fuente(p)}</details>
                 <p data-aviso class="text-sm text-red-400 hidden" role="alert"></p>
                 <button data-accion="aprobar" class="w-full py-3 bg-pink-600 hover:bg-pink-500 text-white font-bold rounded-lg">Aprobar y publicar</button>
+                <button data-accion="tiktok" class="w-full py-3 bg-gray-800 hover:bg-gray-700 text-white font-semibold rounded-lg">Llevar el video a TikTok</button>
                 <div class="grid grid-cols-2 gap-3">
                     <button data-accion="cambiar" class="py-3 bg-gray-800 hover:bg-gray-700 text-white font-semibold rounded-lg">Pedir un cambio</button>
                     <button data-accion="descartar" class="py-3 bg-gray-800 hover:bg-gray-700 text-white font-semibold rounded-lg">Descartar</button>
@@ -107,7 +109,8 @@
         el('contenido-cuenta').classList.toggle('hidden', !pendientes.length);
         el('contenido-historial').innerHTML = propuestas.filter(p => p.estado !== 'pendiente').slice(0, 20).map(p => `
             <li class="py-3 flex justify-between gap-4"><span class="text-white">${escapeHTML(p.titular)}<span class="block text-xs text-gray-400">${escapeHTML(p.dia)}${p.resultado ? ' · ' + escapeHTML(p.resultado) : ''}</span></span>
-            <span class="text-sm whitespace-nowrap ${p.estado === 'revisar' ? 'text-yellow-400' : 'text-gray-400'}">${ESTADOS[p.estado] || ''}</span></li>`).join('')
+            <span class="flex flex-col items-end gap-2"><span class="text-sm whitespace-nowrap ${p.estado === 'revisar' ? 'text-yellow-400' : 'text-gray-400'}">${ESTADOS[p.estado] || ''}</span>
+            ${p.video_url ? `<button data-tiktok="${escapeHTML(p.id)}" class="px-3 py-2 bg-gray-800 hover:bg-gray-700 text-white text-sm font-semibold rounded-lg">${listos.has(p.id) ? 'Compartir en TikTok' : 'Preparar para TikTok'}</button>` : ''}</span></li>`).join('')
             || '<li class="py-3 text-gray-400">Todavía no hay historial.</li>';
     }
 
@@ -140,6 +143,27 @@
         if (window.cargarTV) window.cargarTV();
     }
 
+    // TikTok no admite publicar desde aquí: en el celular abre el menú de compartir (TikTok o Guardar video);
+    // en el computador descarga el archivo. El texto queda copiado para pegarlo como descripción.
+    // Todo ocurre en el mismo toque: el iPhone no deja compartir si antes se espera una descarga.
+    function llevarATikTok(blob, p, texto) {
+        const archivo = new File([blob], `impression-${p.dia || 'reel'}.mp4`, { type: 'video/mp4' });
+        const copiado = navigator.clipboard?.writeText(texto).then(() => true, () => false) ?? Promise.resolve(false);
+        const celular = matchMedia('(pointer: coarse)').matches;
+        if (celular && navigator.canShare?.({ files: [archivo] })) {
+            return navigator.share({ files: [archivo] }).then(() => copiado, e => { if (e.name !== 'AbortError') throw e; return copiado; });
+        }
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(archivo);
+        a.download = archivo.name;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+        return copiado;
+    }
+    const avisoTikTok = (copiado) => alert(copiado
+        ? 'El texto quedó copiado. En TikTok sube el video y pega el texto en la descripción. Agrega ahí una canción en tendencia.'
+        : 'En TikTok sube el video y copia el texto de la publicación en la descripción. Agrega ahí una canción en tendencia.');
+
     async function aprobar(div, p) {
         const campo = (n) => div.querySelector(`[data-campo="${n}"]`);
         const texto = campo('texto').value.trim(), redes = campo('redes').checked, tv = campo('tv').checked;
@@ -162,7 +186,8 @@
             try { await ponerEnTV(urlTv, datosTV(p)); hechos.push('en la TV'); }
             catch (e) { console.error('Contenido a TV:', e); fallos.push('revisa la pestaña Pantalla TV'); }
         }
-        await coleccion().doc(p.id).update({ estado: fallos.length ? 'revisar' : 'publicada', resultado: [...hechos, ...fallos].join(' · ') });
+        // El enlace del video queda para llevarlo después a TikTok
+        await coleccion().doc(p.id).update({ estado: fallos.length ? 'revisar' : 'publicada', resultado: [...hechos, ...fallos].join(' · '), ...(urlRed && { video_url: urlRed }) });
         if (!fallos.length) limpiar(p.id);
     }
 
@@ -173,6 +198,11 @@
         const p = propuestas.find(x => x.id === div.dataset.id);
         const botones = div.querySelectorAll('button');
         if (boton.dataset.accion === 'repetir') return animar(div, p).catch(e => avisar(div, e.message));
+        if (boton.dataset.accion === 'tiktok') {
+            const video = imagenes.get(`${p.id}/reel`);
+            if (!video) return avisar(div, 'El video aún no termina de cargar. Espera unos segundos.');
+            return llevarATikTok(video.blob, p, div.querySelector('[data-campo="texto"]').value.trim()).then(avisoTikTok).catch(e => avisar(div, 'No se pudo preparar el video: ' + e.message));
+        }
         const texto = boton.innerText;
         botones.forEach(b => { b.disabled = true; });
         div.querySelector('[data-aviso]').classList.add('hidden');
@@ -190,6 +220,27 @@
             botones.forEach(b => { b.disabled = false; });
             boton.innerText = texto;
         }
+    });
+
+    // Publicados: primero se baja el video de Cloudinary y luego, con otro toque, se comparte
+    el('contenido-historial').addEventListener('click', async (e) => {
+        const boton = e.target.closest('[data-tiktok]');
+        if (!boton) return;
+        const p = propuestas.find(x => x.id === boton.dataset.tiktok);
+        if (!p) return;
+        if (listos.has(p.id)) return llevarATikTok(listos.get(p.id), p, p.texto || '').then(avisoTikTok).catch(e => alert('No se pudo preparar el video: ' + e.message));
+        boton.disabled = true;
+        boton.innerText = 'Preparando...';
+        try {
+            const r = await fetch(p.video_url);
+            if (!r.ok) throw new Error('Cloudinary respondió ' + r.status);
+            listos.set(p.id, await r.blob());
+            boton.innerText = 'Compartir en TikTok';
+        } catch (error) {
+            console.error('Video para TikTok:', error);
+            boton.innerText = 'Preparar para TikTok';
+            alert('No se pudo bajar el video: ' + error.message);
+        } finally { boton.disabled = false; }
     });
 
     // El computador que prepara el contenido usa una cuenta propia que solo puede crear propuestas
