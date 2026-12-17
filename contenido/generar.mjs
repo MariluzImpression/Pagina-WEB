@@ -8,6 +8,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { conectar, enviar, leerColeccion, leerPropuestas } from './nube.mjs';
 import { abrirNavegador, previa } from './diseno.mjs';
+import * as video from './video.mjs';
 
 const AQUI = path.dirname(fileURLToPath(import.meta.url));
 const DATOS = process.env.CONTENIDO_DATOS || path.join(process.env.LOCALAPPDATA || os.homedir(), 'IMPRESSION-contenido');
@@ -34,8 +35,12 @@ async function bajar(url) {
     return comoDatos(Buffer.from(await r.arrayBuffer()), tipo);
 }
 
-async function cargarFoto(c) {
+async function cargarFoto(c, trabajo) {
     if (!c.ruta) return bajar(c.imagen);
+    if (c.tipo === 'video') {
+        c.info = video.analizar(c.ruta);
+        return comoDatos(video.hoja(c.ruta, c.info, path.join(trabajo, 'hoja.jpg')), 'image/jpeg');
+    }
     const b = fs.readFileSync(c.ruta), tipo = TIPOS[path.extname(c.ruta).toLowerCase()];
     if (tipo !== 'image/heic') return comoDatos(b, tipo);
     const { default: convertir } = await import('heic-convert'); // formato de fábrica del iPhone
@@ -43,14 +48,16 @@ async function cargarFoto(c) {
 }
 
 function fotosDeCarpeta(carpeta) {
-    const omitidas = [];
+    const omitidas = [], conVideo = !!video.ffmpeg();
     const fotos = fs.readdirSync(carpeta, { recursive: true, withFileTypes: true }).filter(f => f.isFile()).flatMap(f => {
         const ruta = path.join(f.parentPath, f.name), ext = path.extname(f.name).toLowerCase();
-        if (!TIPOS[ext]) { if (/^\.(mp4|mov)$/.test(ext)) omitidas.push(f.name); return []; }
+        const esVideo = video.EXTENSIONES.includes(ext);
+        if (esVideo && !conVideo) omitidas.push(f.name);
+        if (!TIPOS[ext] && !(esVideo && conVideo)) return [];
         const rel = path.relative(carpeta, ruta).replaceAll('\\', '/');
-        return [{ id: 'carpeta/' + rel, nombre: f.name, ruta, fecha: fs.statSync(ruta).mtimeMs }];
+        return [{ id: 'carpeta/' + rel, nombre: f.name, ruta, fecha: fs.statSync(ruta).mtimeMs, tipo: esVideo ? 'video' : 'foto' }];
     }).sort((a, b) => b.fecha - a.fecha);
-    if (omitidas.length) console.log(`Aviso: ${omitidas.length} video(s) todavía no se usan: ${omitidas.slice(0, 5).join(', ')}`);
+    if (omitidas.length) console.log(`Aviso: falta ffmpeg; ${omitidas.length} video(s) no se usan. Ejecuta Instalar.cmd.`);
     return fotos;
 }
 
@@ -118,7 +125,7 @@ async function preparar({ entrada, salida, otra, prueba, navegador }) {
     const candidatas = [], imagenes = [];
     for (const c of elegibles) {
         try {
-            const datos = await cargarFoto(c), f = path.join(trabajo, `foto-${candidatas.length + 1}.jpg`);
+            const datos = await cargarFoto(c, trabajo), f = path.join(trabajo, `foto-${candidatas.length + 1}.jpg`);
             fs.writeFileSync(f, await navegador.captura(previa(datos), 900, 900, 1, [80]));
             candidatas.push({ ...c, datos });
             imagenes.push(f);
@@ -128,7 +135,7 @@ async function preparar({ entrada, salida, otra, prueba, navegador }) {
 
     const contexto = {
         hoy: new Date().toLocaleDateString('es-CO', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' }),
-        fotos_en_orden: candidatas.map((c, i) => ({ numero: i + 1, foto_id: c.id, nombre: c.nombre })),
+        fotos_en_orden: candidatas.map((c, i) => ({ numero: i + 1, foto_id: c.id, nombre: c.nombre, ...(c.tipo === 'video' && { tipo: 'video', segundos: Math.round(c.info.duracion) }) })),
         articulos: articulos.map(({ id, nombre, desc, precio }) => ({ id, nombre, desc: desc.slice(0, 220), tiene_precio: precio >= PRECIO_MINIMO })),
         titulares_ya_usados: (previas.length ? previas.slice(0, 60) : historial.slice(-60)).map(p => p.titular).filter(Boolean),
         ...(cambio && { cambio_pedido: { nota: cambio.nota || '', anterior: { foto_id: cambio.foto_id, titular: cambio.titular, apoyo: cambio.apoyo, texto: cambio.texto } } })
@@ -147,27 +154,47 @@ async function preparar({ entrada, salida, otra, prueba, navegador }) {
     const foto = candidatas.find(c => c.id === r.foto_id);
     const precio = r.mostrar_precio ? `Desde ${pesos(articulo.precio)}` : '';
     const logo = comoDatos(fs.readFileSync(path.join(AQUI, '..', 'logo.png')), 'image/png');
+    let tramo;
+    if (foto.tipo === 'video') {
+        // La TV usa el cuadro del momento elegido como foto; el Reel, unos segundos alrededor de él
+        const t = video.momentos(foto.info)[(r.momento || 2) - 1];
+        const segundos = Math.min(9, foto.info.duracion);
+        tramo = { segundos, inicio: Math.max(0, Math.min(t - 1.5, foto.info.duracion - segundos)) };
+        foto.datos = comoDatos(video.cuadro(foto.ruta, foto.info, t, path.join(trabajo, 'cuadro.jpg')), 'image/jpeg');
+    }
     // La TV dibuja la pieza en vivo con esta foto; el ancho de 2160 es el de su pantalla
     const medidas = await navegador.medir(foto.datos);
     const ancho = Math.min(2160, medidas.ancho), alto = Math.round(ancho * medidas.alto / medidas.ancho);
     const fotoTv = await navegador.captura(previa(foto.datos), ancho, alto, 1, [92, 86, 80, 70, 60]);
     if (!fotoTv) throw new Error('La foto quedó demasiado pesada.');
-    const { portada, video } = await navegador.grabar({ foto: foto.datos, titular: r.titular, apoyo: r.apoyo, precio, color: r.color, efecto: r.efecto }, { logo, arriba: .07, abajo: .17 });
-    const partes = Math.ceil(video.length / TAMANO_PARTE);
+    const pieza = { foto: foto.datos, titular: r.titular, apoyo: r.apoyo, precio, color: r.color, efecto: r.efecto };
+    let portada, reel;
+    if (tramo) {
+        const capas = path.join(trabajo, 'capas');
+        fs.rmSync(capas, { recursive: true, force: true });
+        fs.mkdirSync(capas);
+        try {
+            await navegador.capas(pieza, capas, { logo, arriba: .07, abajo: .17, segundos: tramo.segundos });
+            const destino = path.join(trabajo, 'reel.mp4');
+            reel = video.armar(foto.ruta, foto.info, { ...tramo, capas, destino });
+            portada = video.portada(destino, tramo.segundos, path.join(trabajo, 'portada.jpg'));
+        } finally { fs.rmSync(capas, { recursive: true, force: true }); }
+    } else ({ portada, video: reel } = await navegador.grabar(pieza, { logo, arriba: .07, abajo: .17 }));
+    const partes = Math.ceil(reel.length / TAMANO_PARTE);
     if (partes > 7) throw new Error('El video quedó demasiado pesado.');
 
     const texto = [r.texto.trim(), precio && `💰 ${precio}`, '📲 WhatsApp 302 609 3879', r.etiquetas.join(' ')].filter(Boolean).join('\n\n');
     const id = `${dia()}-${Date.now().toString(36)}`;
     const destino = path.join(salida, id);
     fs.mkdirSync(destino);
-    fs.writeFileSync(path.join(destino, 'reel.mp4'), video);
+    fs.writeFileSync(path.join(destino, 'reel.mp4'), reel);
     fs.writeFileSync(path.join(destino, 'portada.jpg'), portada);
     fs.writeFileSync(path.join(destino, 'texto.txt'), `${texto}\n\n---\nIdea: ${r.tendencia}\nFuente: ${r.tendencia_fuente}\n`);
     if (cabeceras) await enviar(cabeceras, id, {
         estado: 'pendiente', dia: dia(), titular: r.titular, apoyo: r.apoyo, texto, foto_id: foto.id, articulo: articulo?.nombre || '',
         tendencia: r.tendencia, tendencia_fuente: r.tendencia_fuente, motivo: r.motivo, reemplaza: cambio?.id || '',
         tv_titular: r.tv_titular, tv_apoyo: r.tv_apoyo, precio, color: r.color, efecto: r.efecto, partes
-    }, { foto: fotoTv, ...Object.fromEntries(Array.from({ length: partes }, (_, i) => [`reel-${i}`, video.subarray(i * TAMANO_PARTE, (i + 1) * TAMANO_PARTE)])) });
+    }, { foto: fotoTv, ...Object.fromEntries(Array.from({ length: partes }, (_, i) => [`reel-${i}`, reel.subarray(i * TAMANO_PARTE, (i + 1) * TAMANO_PARTE)])) });
     historial.push({ dia: dia(), id, foto_id: foto.id, titular: r.titular });
     guardar(archivoHistorial, historial.slice(-400));
     console.log(`Lista: "${r.titular}". ${cabeceras ? 'Ya está en el panel, en Contenido por aprobar.' : `Guardada en ${destino}. No se envió al panel.`}`);

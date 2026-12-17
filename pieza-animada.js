@@ -30,7 +30,10 @@
 .pa-pie span { font-weight: 800; font-size: 3.5em; white-space: nowrap; }
 .pa-collage .pa-foto { background: #fff; padding: 1.8em; box-shadow: 0 2em 5em rgba(0,0,0,.45); }
 .pa-rodante { position: absolute; left: 0; white-space: nowrap; font-weight: 800; font-size: 15em; line-height: 1; color: var(--c); opacity: .26; }
-.pa-cinta { position: absolute; width: 22em; height: 5.4em; background: rgba(255,255,255,.72); }`;
+.pa-cinta { position: absolute; width: 22em; height: 5.4em; background: rgba(255,255,255,.72); }
+.pa.pa-video { background: transparent; }
+.pa-video .pa-linea { left: 6em; width: 20em; }
+.pa-sombra { position: absolute; left: 0; right: 0; bottom: 0; background: linear-gradient(to top, rgba(0,0,0,.85), rgba(0,0,0,.62) 60%, rgba(0,0,0,0)); }`;
 
     const crear = (clase, padre, etiqueta = 'div') => {
         const e = document.createElement(etiqueta);
@@ -59,7 +62,7 @@
         img.src = src;
     });
 
-    // datos: foto, titular, apoyo, precio, color, efecto
+    // datos: foto, titular, apoyo, precio, color, efecto; sobreVideo: sin foto ni fondo, para ponerla encima de un video
     // opciones: logo, arriba y abajo (parte de la altura que debe quedar libre), segundos
     async function montar(contenedor, datos, { logo = 'logo.png', arriba = .05, abajo = .12, segundos = 9, pausada = false, rodante = true } = {}) {
         const efecto = EFECTOS.includes(datos.efecto) ? datos.efecto : 'revelar';
@@ -72,11 +75,14 @@
             document.head.appendChild(s);
         }
         const raiz = document.createElement('div');
-        raiz.className = 'pa pa-' + efecto;
+        const sobre = !!datos.sobreVideo;
+        raiz.className = 'pa pa-' + efecto + (sobre ? ' pa-video' : '');
         raiz.style.fontSize = em + 'px';
         raiz.style.setProperty('--c', color);
         raiz.style.setProperty('--t', datos.color === 'rosa' ? '#fff' : '#050505');
+        const sombra = sobre && crear('pa-sombra', raiz);
         const fondo = crear('pa-fondo', raiz), foto = crear('pa-foto', raiz), img = crear('', foto, 'img');
+        if (sobre) { fondo.remove(); foto.remove(); }
         const linea = crear('pa-linea', raiz), texto = crear('pa-texto', raiz);
         const titulo = crear('pa-titulo', texto), apoyo = crear('pa-apoyo', texto);
         const pie = crear('pa-pie', raiz), marca = crear('', pie, 'img'), tel = crear('', pie, 'span');
@@ -88,21 +94,32 @@
             precio = crear('pa-precio', texto);
             precio.textContent = datos.precio;
         }
-        await Promise.all([cargar(img, datos.foto), cargar(marca, logo)]);
+        await Promise.all([sobre || cargar(img, datos.foto), cargar(marca, logo)]);
         if (document.fonts && document.fonts.load) await Promise.all(['800 40px Montserrat', '600 40px Montserrat'].map(f => document.fonts.load(f).catch(() => {})));
 
         // ---------- Distribución: la foto completa arriba, el texto debajo ----------
         const top = alto * arriba, piso = alto * (1 - abajo), forma = img.naturalWidth / img.naturalHeight;
         contenedor.replaceChildren(raiz);
         pie.style.top = (piso - 9) + 'em';
-        const margen = efecto === 'collage' ? 8 : efecto === 'ritmo' ? 5 : 0;
-        const anchoMax = 100 - margen * 2;
         let tam = 11.5;
         const altoTexto = () => { titulo.style.fontSize = tam + 'em'; return texto.offsetHeight / em; };
+        let cabe, anchoFoto = 0;
+        if (sobre) {
+            // El video se ve completo: el texto ocupa a lo sumo el 45 % de abajo, sobre una sombra
+            while (tam > 6.5 && (altoTexto() > (piso - top) * .45 || titulo.scrollWidth > titulo.clientWidth)) tam -= .4;
+            const y = piso - 12 - altoTexto();
+            texto.style.top = y + 'em';
+            linea.style.top = y - 3.5 + 'em';
+            sombra.style.top = y - 30 + 'em';
+            cabe = y - 3.5 >= top && titulo.scrollWidth <= titulo.clientWidth + 1 && pie.scrollWidth <= pie.clientWidth + 1;
+        } else {
+        const margen = efecto === 'collage' ? 8 : efecto === 'ritmo' ? 5 : 0;
+        const anchoMax = 100 - margen * 2;
         // El título baja de tamaño hasta dejarle a la foto al menos la mitad del espacio
         while (tam > 6.5 && (piso - top - 16 - altoTexto() < (piso - top) * .5 || titulo.scrollWidth > titulo.clientWidth)) tam -= .4;
         const libre = piso - top - 18 - altoTexto();
-        const anchoFoto = Math.min(anchoMax, libre * forma), altoFoto = anchoFoto / forma;
+        anchoFoto = Math.min(anchoMax, libre * forma);
+        const altoFoto = anchoFoto / forma;
         const finFondo = top + (efecto === 'revelar' ? altoFoto : libre);
         const yFoto = efecto === 'revelar' ? top : top + (libre - altoFoto) / 2;
         Object.assign(foto.style, { width: anchoFoto + 'em', height: altoFoto + 'em', left: (100 - anchoFoto) / 2 + 'em', top: yFoto + 'em' });
@@ -111,7 +128,8 @@
         const sobra = piso - 12 - (finFondo + 3) - altoTexto();
         texto.style.top = finFondo + 3 + Math.max(0, sobra) / 2 + 'em';
 
-        const cabe = sobra >= 0 && titulo.scrollWidth <= titulo.clientWidth + 1 && pie.scrollWidth <= pie.clientWidth + 1;
+        cabe = sobra >= 0 && titulo.scrollWidth <= titulo.clientWidth + 1 && pie.scrollWidth <= pie.clientWidth + 1;
+        }
 
         // ---------- Movimiento ----------
         const animaciones = [];
@@ -124,7 +142,16 @@
         const total = segundos * 1000;
         const sacar = (inicio, paso, cuadros, dur = 620, easing = SUAVE) => palabras.forEach((p, i) => mover(p, cuadros(i), inicio + i * paso, dur, easing));
 
-        if (efecto === 'revelar') {
+        if (sobre) {
+            // El movimiento lo pone el video: aquí solo entran la sombra, la línea y las palabras
+            mover(sombra, [{ opacity: 0 }, { opacity: 1 }], 0, 500, 'ease-out');
+            mover(linea, [{ transform: 'scaleX(0)' }, { transform: 'scaleX(1)' }], 300, 600);
+            if (efecto === 'collage') sacar(300, 150, i => [{ transform: `translateY(170%) rotate(${i % 2 ? 9 : -9}deg)` }, { transform: 'translateY(0) rotate(0)' }], 360, 'steps(4,end)');
+            else if (efecto === 'ritmo') {
+                sacar(120, 170, () => [{ transform: 'scale(2.1)', opacity: 0 }, { transform: 'scale(.95)', opacity: 1, offset: .7 }, { transform: 'scale(1)', opacity: 1 }], 330, 'ease-out');
+                titulo.querySelectorAll('.pa-palabra').forEach(c => { c.style.overflow = 'visible'; });
+            } else sacar(220, 130, () => [{ transform: 'translateY(115%)' }, { transform: 'translateY(0)' }]);
+        } else if (efecto === 'revelar') {
             // Empieza muy cerca del producto y se abre hasta mostrarlo completo
             mover(fondo, [{ transform: 'scaleY(0)' }, { transform: 'scaleY(1)' }], 0, 450);
             mover(foto, [{ clipPath: 'inset(0 0 100% 0)' }, { clipPath: 'inset(0 0 0% 0)' }], 120, 800);
@@ -159,7 +186,7 @@
             sacar(120, 170, () => [{ transform: 'scale(2.1)', opacity: 0 }, { transform: 'scale(.95)', opacity: 1, offset: .7 }, { transform: 'scale(1)', opacity: 1 }], 330, 'ease-out');
             titulo.querySelectorAll('.pa-palabra').forEach(c => { c.style.overflow = 'visible'; });
         }
-        if (rodante) {
+        if (rodante && !sobre) {
             // Franja continua: mantiene vivo el cuadro cuando ya se leyó todo
             const r = crear('pa-rodante', raiz);
             r.textContent = `${titulo.querySelector('.pa-fuerte').textContent.replace(/[¿?¡!.,:]/g, '')} · `.repeat(8);

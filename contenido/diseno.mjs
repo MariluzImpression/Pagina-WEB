@@ -157,6 +157,22 @@ export async function abrirNavegador() {
         return { portada, video: Buffer.concat(partes) };
     }
 
+    // Para los videos: graba solo el texto animado, cuadro a cuadro y con fondo transparente, en PNG numerados
+    async function capas(datos, carpeta, { width = 1080, height = 1920, fps = 30, segundos = 9, ...opciones }) {
+        await abrir(principal, hojaPieza({ ...datos, sobreVideo: true }, { ...opciones, segundos }), width, height);
+        await principal('Page.bringToFront');
+        await principal('Emulation.setDefaultBackgroundColorOverride', { color: { r: 0, g: 0, b: 0, a: 0 } });
+        try {
+            const total = Math.round(fps * segundos);
+            for (let i = 0; i < total; i++) {
+                await correr(principal, `pieza.ir(${i * 1000 / fps});new Promise(r=>requestAnimationFrame(()=>r('ok')))`);
+                const { data } = await principal('Page.captureScreenshot', { format: 'png' });
+                fs.writeFileSync(path.join(carpeta, `capa-${String(i).padStart(4, '0')}.png`), Buffer.from(data, 'base64'));
+            }
+            return total;
+        } finally { await principal('Emulation.setDefaultBackgroundColorOverride', {}); }
+    }
+
     async function cerrar() {
         const fin = proc.exitCode === null ? new Promise(r => proc.once('exit', r)) : null;
         cdp('Browser.close').catch(() => {});
@@ -166,5 +182,5 @@ export async function abrirNavegador() {
         if (proc.exitCode === null) proc.kill();
         try { fs.rmSync(perfil, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 }); } catch { /* es temporal y Windows aún lo usa */ }
     }
-    return { captura, medir, grabar, cerrar };
+    return { captura, medir, grabar, capas, cerrar };
 }

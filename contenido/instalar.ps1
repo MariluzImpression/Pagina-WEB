@@ -21,6 +21,12 @@ try {
         Update-Ruta
         if (-not (Test-Node)) { throw 'No se pudo instalar Node.js. Instalalo desde nodejs.org y vuelve a abrir Instalar.cmd.' }
     }
+    # ffmpeg (gratuito) prepara los videos del celular para los Reels
+    $ffmpeg = Get-ChildItem (Join-Path $env:LOCALAPPDATA 'Microsoft\WinGet\Packages') -Filter ffmpeg.exe -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+    if (-not $ffmpeg -and -not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) {
+        winget install --id Gyan.FFmpeg.Essentials --exact --silent --accept-package-agreements --accept-source-agreements
+        if ($LASTEXITCODE -ne 0) { Write-Host 'Aviso: no se pudo instalar ffmpeg; por ahora solo se usaran fotos.' -ForegroundColor Yellow }
+    }
     if (-not (Test-Path (Join-Path $env:APPDATA 'npm\node_modules\@openai\codex\bin\codex.js'))) {
         npm.cmd install --global '@openai/codex'
         Assert-Paso 'No se pudo instalar Codex.'

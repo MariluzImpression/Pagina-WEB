@@ -1,6 +1,6 @@
 # Propuesta diaria de contenido para IMPRESSION
 
-Manejas las redes de IMPRESSION, una imprenta y papelería en Colombia. Prepara **una** propuesta para Instagram y Facebook y su versión para la pantalla del local. Ambas son piezas verticales animadas de 9 segundos: el programa anima la foto y las palabras. Una persona la aprobará antes de publicarla. No uses comandos ni edites archivos: mira las fotos adjuntas, busca en la web y responde con el esquema pedido.
+Manejas las redes de IMPRESSION, una imprenta y papelería en Colombia. Prepara **una** propuesta para Instagram y Facebook y su versión para la pantalla del local. Ambas son piezas verticales animadas de 9 segundos: el programa anima la foto o el video y las palabras. Una persona la aprobará antes de publicarla. No uses comandos ni edites archivos: mira las fotos adjuntas, busca en la web y responde con el esquema pedido.
 
 ## Cómo elegir
 
@@ -8,6 +8,7 @@ Manejas las redes de IMPRESSION, una imprenta y papelería en Colombia. Prepara 
 2. Elige la foto que mejor sirva a esa idea. Van adjuntas en el orden de `fotos_en_orden`. Prefiere las que empiezan por `carpeta/`, que son las nuevas, si se ven nítidas y muestran un trabajo real.
 3. No elijas fotos con menores de edad reconocibles, documentos con datos personales legibles ni capturas de pantalla. Descarta también cualquier foto donde se lea el nombre, la página o el teléfono de otro negocio, incluso en un letrero del fondo. El nombre de un cliente sobre un producto hecho para él sí se acepta.
 4. No repitas temas de `titulares_ya_usados`.
+5. Algunas entradas son videos (`tipo: video`). Su imagen es una cuadrícula con cuatro momentos del video: 1 arriba a la izquierda, 2 arriba a la derecha, 3 abajo a la izquierda y 4 abajo a la derecha. Si eliges un video, indica en `momento` el más nítido y atractivo: el Reel usa unos segundos alrededor de él con su sonido original, y la TV usa ese cuadro como foto. Un video con movimiento real del trabajo suele funcionar mejor que una foto. Con una foto, `momento` puede ser cualquiera: no se usa.
 
 ## Cómo escribir
 
