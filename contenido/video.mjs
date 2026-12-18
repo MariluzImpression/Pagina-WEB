@@ -6,6 +6,7 @@ import path from 'node:path';
 
 export const EXTENSIONES = ['.mov', '.mp4', '.m4v'];
 const LIMITE = 6_000_000; // el panel recibe el video en Firestore: hasta 7 partes de 900 KB
+const TASA = 4_500_000; // Instagram admite hasta 5 Mbps de promedio; dejamos margen
 // HDR (HLG o PQ) a SDR: sin esto los videos del iPhone se ven lavados
 const TONO = 'zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv,format=yuv420p';
 
@@ -81,7 +82,7 @@ export function armar(ruta, info, { inicio, segundos, capas, fps = 30, destino }
                 : ['-f', 'null', 'NUL'])]);
     };
     // Dos pasadas: reparte la calidad para aprovechar todo el tamaño permitido
-    let bits = Math.min(10_000_000, Math.floor(LIMITE * 8 * .93 / segundos));
+    let bits = Math.min(TASA, Math.floor(LIMITE * 8 * .93 / segundos));
     for (let intento = 0; intento < 3; intento++) {
         pasar(bits, 1);
         pasar(bits, 2);
